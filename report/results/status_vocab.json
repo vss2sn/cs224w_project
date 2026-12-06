@@ -1,0 +1,12 @@
+{
+  "currentStatus": [
+    "CURRENTLY_RATED_HELPFUL",
+    "CURRENTLY_RATED_NOT_HELPFUL",
+    "NEEDS_MORE_RATINGS"
+  ],
+  "n_excluded_no_first_exit": 1357,
+  "excluded_current_status": {
+    "CURRENTLY_RATED_HELPFUL": 982,
+    "CURRENTLY_RATED_NOT_HELPFUL": 375
+  }
+}

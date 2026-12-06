@@ -198,25 +198,46 @@ def _ndcg_from_order(y_true: np.ndarray, order: np.ndarray, k: int) -> float:
     return dcg / idcg
 
 
-def ndcg_at_k(y_true: np.ndarray, scores: np.ndarray, k: int, tie_break: np.ndarray | None = None) -> float:
-    """Binary NDCG@K. A relevant item contributes 1/log2(rank+1).
-
-    A unique top K uses `tie_break`. A tied boundary is the mean of 32 seeded
-    shuffles of that tie, so the number does not follow the file order.
-    """
+def ndcg_at_k(
+    y_true: np.ndarray,
+    scores: np.ndarray,
+    k: int,
+    tie_break: np.ndarray | None = None,
+    tie_keys: np.ndarray | None = None,
+) -> float:
+    """Binary NDCG@K. Every tied group, including ties above the boundary, uses the same keys."""
     y_true = np.asarray(y_true).astype(np.float64)
     k = min(int(k), len(y_true))
     n_rel = int(y_true.sum())
     if k <= 0 or n_rel == 0:
         return float("nan")
-    captured = tie_capture(scores, y_true, k)
-    if captured["n_tied"] <= 1:
-        return _ndcg_from_order(y_true, _order(scores, tie_break), k)
-    rng = np.random.default_rng(0)
-    samples = [
-        _ndcg_from_order(y_true, _order(scores, rng.random(len(scores))), k) for _ in range(32)
-    ]
+    if tie_keys is None:
+        captured = tie_capture(scores, y_true, k)
+        if captured["n_tied"] <= 1:
+            return _ndcg_from_order(y_true, _order(scores, tie_break), k)
+        rng = np.random.default_rng(0)
+        samples = [
+            _ndcg_from_order(y_true, _order(scores, rng.random(len(scores))), k) for _ in range(32)
+        ]
+        return float(np.mean(samples))
+    samples = [_ndcg_from_order(y_true, _order(scores, tie_keys[draw]), k) for draw in range(tie_keys.shape[0])]
     return float(np.mean(samples))
+
+
+def draw_tie_keys(note_ids: np.ndarray, n_draws: int = 32, evaluation_seed: int = 0) -> np.ndarray:
+    """Full-pool tie keys. Row d, column i is a hash of (evaluation_seed, d, note_id).
+
+    Reordering rows does not change a note's key. The same vectors are reused
+    for recall draw-means, median hours, NDCG, and replay.
+    """
+    note_ids = np.asarray(note_ids).astype(str)
+    keys = np.empty((n_draws, len(note_ids)), dtype=np.int64)
+    for i, note_id in enumerate(note_ids):
+        for draw in range(n_draws):
+            payload = f"{evaluation_seed}\0{draw}\0{note_id}".encode()
+            digest = hashlib.sha256(payload).digest()
+            keys[draw, i] = int.from_bytes(digest[:8], "little") & 0x7FFFFFFFFFFFFFFF
+    return keys
 
 
 def positives_and_hours_at_k(
@@ -225,15 +246,44 @@ def positives_and_hours_at_k(
     scores: np.ndarray,
     k: int,
     tie_break: np.ndarray | None = None,
-) -> tuple[int, float]:
-    """Positives and median hours in the top K under the declared tie break."""
+    tie_keys: np.ndarray | None = None,
+) -> tuple[int, float | None, dict]:
+    """Positives in the top K, and the mean of defined draw-medians.
+
+    A missing hour among captured positives is skipped. If a draw captured no
+    positive with a finite primary hour, that draw is undefined. If every draw
+    is undefined, the reported median is null.
+    """
     y_true = np.asarray(y_true).astype(np.int8)
     hours = np.asarray(hours, dtype=np.float64)
-    chosen = _order(scores, tie_break)[: min(int(k), len(y_true))]
-    captured = chosen[y_true[chosen] == 1]
-    if len(captured) == 0:
-        return 0, float("nan")
-    return int(len(captured)), float(np.median(hours[captured]))
+    k = min(int(k), len(y_true))
+    if tie_keys is None:
+        chosen = _order(scores, tie_break)[:k]
+        captured = chosen[y_true[chosen] == 1]
+        finite = captured[np.isfinite(hours[captured])] if len(captured) else captured
+        median = None if len(finite) == 0 else float(np.median(hours[finite]))
+        return int(len(captured)), median, {
+            "n_draws_defined": 0 if median is None else 1,
+            "n_captured_missing_hours": int(len(captured) - len(finite)),
+            "recall_draw_mean": None,
+        }
+    draw_counts = []
+    draw_medians = []
+    missing = 0
+    for draw in range(tie_keys.shape[0]):
+        chosen = _order(scores, tie_keys[draw])[:k]
+        captured = chosen[y_true[chosen] == 1]
+        draw_counts.append(int(len(captured)))
+        finite = captured[np.isfinite(hours[captured])] if len(captured) else captured
+        missing += int(len(captured) - len(finite))
+        if len(finite):
+            draw_medians.append(float(np.median(hours[finite])))
+    median = None if not draw_medians else float(np.mean(draw_medians))
+    return int(np.mean(draw_counts)) if draw_counts else 0, median, {
+        "n_draws_defined": int(len(draw_medians)),
+        "n_captured_missing_hours": int(missing),
+        "recall_draw_mean": float(np.mean(draw_counts)) if draw_counts else None,
+    }
 
 
 def evaluate_scores(
@@ -243,6 +293,7 @@ def evaluate_scores(
     hours: np.ndarray,
     fractions: tuple[float, ...] = POOL_FRACTIONS,
     tie_break: np.ndarray | None = None,
+    note_ids: np.ndarray | None = None,
 ) -> dict:
     """Metrics for one score vector.
 
@@ -257,6 +308,7 @@ def evaluate_scores(
     y_labeled = np.asarray(y_labeled).astype(np.int8)
     scores = np.asarray(scores, dtype=np.float64)
     hours = np.asarray(hours, dtype=np.float64)
+    tie_keys = None if note_ids is None else draw_tie_keys(note_ids)
     n_pool = int(len(y_positive))
     labeled = y_labeled >= 0
     total_positive = int(y_positive.sum())
@@ -264,19 +316,24 @@ def evaluate_scores(
     for fraction in fractions:
         k = _k_for(n_pool, fraction)
         captured = tie_capture(scores, y_positive, k)
-        _n_pos, median_hours = positives_and_hours_at_k(y_positive, hours, scores, k, tie_break)
+        _n_pos, median_hours, hour_detail = positives_and_hours_at_k(
+            y_positive, hours, scores, k, tie_break, tie_keys
+        )
         expected = captured["positives_expected"]
         at_frac[f"{fraction:.2f}"] = {
             "k": k,
             "recall": expected / total_positive if total_positive else None,
             "recall_min": captured["positives_min"] / total_positive if total_positive else None,
             "recall_max": captured["positives_max"] / total_positive if total_positive else None,
-            "ndcg": ndcg_at_k(y_positive, scores, k, tie_break),
+            "ndcg": ndcg_at_k(y_positive, scores, k, tie_break, tie_keys),
             "positives_captured": expected,
             "positives_captured_min": captured["positives_min"],
             "positives_captured_max": captured["positives_max"],
             "n_tied_at_boundary": captured["n_tied"],
             "median_hours_among_captured": median_hours,
+            "n_draws_defined": hour_detail["n_draws_defined"],
+            "n_captured_missing_hours": hour_detail["n_captured_missing_hours"],
+            "recall_draw_mean": hour_detail["recall_draw_mean"],
         }
     return {
         "n_pool": n_pool,

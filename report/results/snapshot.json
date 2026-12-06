@@ -1,0 +1,10 @@
+{
+  "url": "https://ton.twimg.com/birdwatch-public-data/2026/12/05/noteStatusHistory/noteStatusHistory-00000.zip",
+  "byte_size": 195661704,
+  "sha256": "ded1b24e44ac22e3516d9fde8eedbbe2ab80146d3c27bce159ef39a516b6322f",
+  "retrieval_time": "2026-12-06T17:53:14Z",
+  "n_rows": 3600719,
+  "created_max": 1796273219975,
+  "created_max_utc": "2026-12-03T04:46:59.975000+00:00",
+  "schema_note": "TSV columns include noteId, createdAtMillis, currentStatus, firstNonNMRStatus, timestampMillisOfFirstNonNMRStatus, mostRecentNonNMRStatus, timestampMillisOfLatestNonNMRStatus."
+}

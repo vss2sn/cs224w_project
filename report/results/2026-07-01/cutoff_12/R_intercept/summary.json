@@ -1,0 +1,21 @@
+{
+  "values": [
+    0.07110438729198185,
+    0.06959152798789713,
+    0.041754916792738274,
+    0.022390317700453858,
+    0.05416036308623298
+  ],
+  "metric": "recall_at_0.01",
+  "frozen_steps": 780,
+  "hops": 1,
+  "width": 16,
+  "batch_size": null,
+  "status": "done",
+  "mean": 0.051800302571860815,
+  "std": 0.020375243924338114,
+  "min": 0.022390317700453858,
+  "max": 0.07110438729198185,
+  "compared_with": "R",
+  "interpretation": "RelationalEncoder at the selected depth and width. Extra columns are frozen before the fit and do not change selection. Recall@K is the share of notes whose snapshot status is CRH. It is not a measure of usefulness to readers, and it is not a count of notes that stayed Helpful."
+}

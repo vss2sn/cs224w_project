@@ -1,0 +1,67 @@
+{
+  "shards": [
+    {
+      "shard": 0,
+      "url": "https://ton.twimg.com/birdwatch-public-data/2026/12/05/noteRatings/ratings-00000.zip",
+      "byte_size": 1430365711,
+      "sha256": "1bc9d70b2a90ca9dcf9050b9702688104836a0939b8e69a10a077249adaf692c",
+      "kept_rows": 0
+    },
+    {
+      "shard": 1,
+      "url": "https://ton.twimg.com/birdwatch-public-data/2026/12/05/noteRatings/ratings-00001.zip",
+      "byte_size": 1451372029,
+      "sha256": "8fb285c50f6e46c10634dab4c30ad7609cf04318b91b96f1b8ccefa767f8e5db",
+      "kept_rows": 0
+    },
+    {
+      "shard": 2,
+      "url": "https://ton.twimg.com/birdwatch-public-data/2026/12/05/noteRatings/ratings-00002.zip",
+      "byte_size": 1465791945,
+      "sha256": "7917cc5d91e4717c4d1020647e94ef1a86070b5b420dc3634b377873dd6d7050",
+      "kept_rows": 0
+    },
+    {
+      "shard": 3,
+      "url": "https://ton.twimg.com/birdwatch-public-data/2026/12/05/noteRatings/ratings-00003.zip",
+      "byte_size": 1468026981,
+      "sha256": "94b9fb00156b7eda2c79ef85a77d5dd505fd46223dc1125cd72a5c5b5f8252e1",
+      "kept_rows": 0
+    },
+    {
+      "shard": 4,
+      "url": "https://ton.twimg.com/birdwatch-public-data/2026/12/05/noteRatings/ratings-00004.zip",
+      "byte_size": 1406327163,
+      "sha256": "62e9de4c91e3dc2d2498f015d41289d4e4b0add4838d51b7ea9aca8cdc8850bc",
+      "kept_rows": 0
+    },
+    {
+      "shard": 5,
+      "url": "https://ton.twimg.com/birdwatch-public-data/2026/12/05/noteRatings/ratings-00005.zip",
+      "byte_size": 1355454246,
+      "sha256": "61c4e35ed9bb78e8e254dcb8461572731a967b9a123ae523adc8156d2fb9e94f",
+      "kept_rows": 0
+    },
+    {
+      "shard": 6,
+      "url": "https://ton.twimg.com/birdwatch-public-data/2026/12/05/noteRatings/ratings-00006.zip",
+      "byte_size": 1361081710,
+      "sha256": "5283881a1c12f84d48d093a86fbd5351a539311a28637cae78f0e1b616b5f8e6",
+      "kept_rows": 8887489
+    },
+    {
+      "shard": 7,
+      "url": "https://ton.twimg.com/birdwatch-public-data/2026/12/05/noteRatings/ratings-00007.zip",
+      "byte_size": 1358046470,
+      "sha256": "6fbbfa1873439ae25b7478c697f15fa9855b61d95939e18d45a4ea11ebe16f2e",
+      "kept_rows": 25488704
+    },
+    {
+      "shard": 8,
+      "url": "https://ton.twimg.com/birdwatch-public-data/2026/12/05/noteRatings/ratings-00008.zip",
+      "byte_size": 1009340033,
+      "sha256": "053d53d5a4352ed7f5db54a45d9c651816c1a1bda32ae0ffb9a0de4a3a3dc103",
+      "kept_rows": 15218244
+    }
+  ]
+}

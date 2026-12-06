@@ -1,0 +1,571 @@
+{
+  "interpretation": "Replay spends observed post-cutoff ratings in score order. It does not show that a different queue would have made raters act sooner.",
+  "n_post": 991409,
+  "n_snapshot_positives": 3305,
+  "methods": {
+    "newest": {
+      "status": "done",
+      "seeds": [
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 29.0,
+            "fraction_of_snapshot_positives": 0.008774583963691377,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 19.592262777777776
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 130.0,
+            "fraction_of_snapshot_positives": 0.039334341906202726,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 19.537595694444445
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 214.0,
+            "fraction_of_snapshot_positives": 0.06475037821482602,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 19.354544583333336
+          }
+        }
+      ]
+    },
+    "count": {
+      "status": "done",
+      "seeds": [
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 0.0,
+            "fraction_of_snapshot_positives": 0.0,
+            "n_paths_defined": 0,
+            "mean_of_path_medians_hours": null
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 1.0,
+            "fraction_of_snapshot_positives": 0.000302571860816944,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 13.562705833333334
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 4.0,
+            "fraction_of_snapshot_positives": 0.001210287443267776,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 13.897713333333334
+          }
+        }
+      ]
+    },
+    "mean": {
+      "status": "done",
+      "seeds": [
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 94.09375,
+            "fraction_of_snapshot_positives": 0.028470121028744327,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 20.67578345486111
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 465.78125,
+            "fraction_of_snapshot_positives": 0.1409322995461422,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 20.67566680121528
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 718.0,
+            "fraction_of_snapshot_positives": 0.21724659606656582,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 20.38217736111111
+          }
+        }
+      ]
+    },
+    "rank1": {
+      "status": "done",
+      "seeds": [
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 79.0,
+            "fraction_of_snapshot_positives": 0.02390317700453858,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 21.71071
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 559.0,
+            "fraction_of_snapshot_positives": 0.1691376701966717,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 19.000130555555554
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 1034.0,
+            "fraction_of_snapshot_positives": 0.3128593040847201,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 18.78184152777778
+          }
+        },
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 68.0,
+            "fraction_of_snapshot_positives": 0.020574886535552193,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 21.82922
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 505.0,
+            "fraction_of_snapshot_positives": 0.15279878971255673,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 18.497078333333334
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 984.0,
+            "fraction_of_snapshot_positives": 0.29773071104387294,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 18.818921805555554
+          }
+        },
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 75.0,
+            "fraction_of_snapshot_positives": 0.0226928895612708,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 21.393492777777777
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 544.0,
+            "fraction_of_snapshot_positives": 0.16459909228441755,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 18.609623749999997
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 1002.0,
+            "fraction_of_snapshot_positives": 0.30317700453857793,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 19.015315972222222
+          }
+        },
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 64.0,
+            "fraction_of_snapshot_positives": 0.019364599092284416,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 21.338862499999998
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 523.0,
+            "fraction_of_snapshot_positives": 0.15824508320726172,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 18.759360833333332
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 987.0,
+            "fraction_of_snapshot_positives": 0.2986384266263237,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 18.673439166666668
+          }
+        },
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 73.0,
+            "fraction_of_snapshot_positives": 0.022087745839636914,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 20.853099722222222
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 482.0,
+            "fraction_of_snapshot_positives": 0.14583963691376703,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 18.869704722222224
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 953.0,
+            "fraction_of_snapshot_positives": 0.28835098335854764,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 18.93459111111111
+          }
+        }
+      ]
+    },
+    "rank2": {
+      "status": "done",
+      "seeds": [
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 91.0,
+            "fraction_of_snapshot_positives": 0.027534039334341905,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 19.842691666666667
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 568.0,
+            "fraction_of_snapshot_positives": 0.17186081694402422,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 19.000283472222222
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 1071.0,
+            "fraction_of_snapshot_positives": 0.32405446293494705,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 19.10384527777778
+          }
+        },
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 80.0,
+            "fraction_of_snapshot_positives": 0.024205748865355523,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 19.237316944444444
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 589.0,
+            "fraction_of_snapshot_positives": 0.17821482602118002,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 18.86563611111111
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 1086.0,
+            "fraction_of_snapshot_positives": 0.3285930408472012,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 18.708934722222224
+          }
+        },
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 72.0,
+            "fraction_of_snapshot_positives": 0.02178517397881997,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 19.675058472222222
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 566.0,
+            "fraction_of_snapshot_positives": 0.17125567322239033,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 18.64464027777778
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 1037.0,
+            "fraction_of_snapshot_positives": 0.31376701966717097,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 18.86563611111111
+          }
+        },
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 73.0,
+            "fraction_of_snapshot_positives": 0.022087745839636914,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 20.330525
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 577.0,
+            "fraction_of_snapshot_positives": 0.17458396369137671,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 18.83302527777778
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 1076.0,
+            "fraction_of_snapshot_positives": 0.3255673222390318,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 18.76673152777778
+          }
+        },
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 84.0,
+            "fraction_of_snapshot_positives": 0.025416036308623297,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 19.051480694444443
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 575.0,
+            "fraction_of_snapshot_positives": 0.17397881996974282,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 18.690514444444446
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 1044.0,
+            "fraction_of_snapshot_positives": 0.31588502269288954,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 18.809555
+          }
+        }
+      ]
+    },
+    "G": {
+      "status": "done",
+      "seeds": [
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 62.0,
+            "fraction_of_snapshot_positives": 0.01875945537065053,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 17.481931666666668
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 301.0,
+            "fraction_of_snapshot_positives": 0.09107413010590015,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 17.9291575
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 636.0,
+            "fraction_of_snapshot_positives": 0.1924357034795764,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 18.41531125
+          }
+        },
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 45.0,
+            "fraction_of_snapshot_positives": 0.01361573373676248,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 17.438414166666668
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 212.0,
+            "fraction_of_snapshot_positives": 0.06414523449319214,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 17.981840277777778
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 504.0,
+            "fraction_of_snapshot_positives": 0.15249621785173978,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 18.591798055555557
+          }
+        },
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 2.46875,
+            "fraction_of_snapshot_positives": 0.0007469742813918306,
+            "n_paths_defined": 30,
+            "mean_of_path_medians_hours": 18.565487796296296
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 11.5,
+            "fraction_of_snapshot_positives": 0.0034795763993948564,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 16.382363368055557
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 22.875,
+            "fraction_of_snapshot_positives": 0.0069213313161875945,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 16.551987586805552
+          }
+        },
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 5.78125,
+            "fraction_of_snapshot_positives": 0.0017492435703479576,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 13.572283255208333
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 35.0,
+            "fraction_of_snapshot_positives": 0.01059001512859304,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 17.438414166666668
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 98.0,
+            "fraction_of_snapshot_positives": 0.029652042360060513,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 19.075493888888886
+          }
+        },
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 20.0,
+            "fraction_of_snapshot_positives": 0.006051437216338881,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 15.55450763888889
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 103.0,
+            "fraction_of_snapshot_positives": 0.031164901664145234,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 17.525449166666668
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 264.0,
+            "fraction_of_snapshot_positives": 0.07987897125567323,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 17.981840277777778
+          }
+        }
+      ]
+    },
+    "R": {
+      "status": "done",
+      "seeds": [
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 62.0,
+            "fraction_of_snapshot_positives": 0.01875945537065053,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 17.481931666666668
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 301.0,
+            "fraction_of_snapshot_positives": 0.09107413010590015,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 17.9291575
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 636.0,
+            "fraction_of_snapshot_positives": 0.1924357034795764,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 18.41531125
+          }
+        },
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 45.0,
+            "fraction_of_snapshot_positives": 0.01361573373676248,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 17.438414166666668
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 212.0,
+            "fraction_of_snapshot_positives": 0.06414523449319214,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 17.981840277777778
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 504.0,
+            "fraction_of_snapshot_positives": 0.15249621785173978,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 18.591798055555557
+          }
+        },
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 2.46875,
+            "fraction_of_snapshot_positives": 0.0007469742813918306,
+            "n_paths_defined": 30,
+            "mean_of_path_medians_hours": 18.565487796296296
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 11.5,
+            "fraction_of_snapshot_positives": 0.0034795763993948564,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 16.382363368055557
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 22.875,
+            "fraction_of_snapshot_positives": 0.0069213313161875945,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 16.551987586805552
+          }
+        },
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 5.78125,
+            "fraction_of_snapshot_positives": 0.0017492435703479576,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 13.572283255208333
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 35.0,
+            "fraction_of_snapshot_positives": 0.01059001512859304,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 17.438414166666668
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 98.0,
+            "fraction_of_snapshot_positives": 0.029652042360060513,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 19.075493888888886
+          }
+        },
+        {
+          "0.01": {
+            "budget": 9914,
+            "mean_notes_that_count": 20.0,
+            "fraction_of_snapshot_positives": 0.006051437216338881,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 15.55450763888889
+          },
+          "0.05": {
+            "budget": 49570,
+            "mean_notes_that_count": 103.0,
+            "fraction_of_snapshot_positives": 0.031164901664145234,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 17.525449166666668
+          },
+          "0.10": {
+            "budget": 99141,
+            "mean_notes_that_count": 264.0,
+            "fraction_of_snapshot_positives": 0.07987897125567323,
+            "n_paths_defined": 32,
+            "mean_of_path_medians_hours": 17.981840277777778
+          }
+        }
+      ]
+    }
+  }
+}

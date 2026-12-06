@@ -128,7 +128,7 @@ def _mean_bce(
 
 
 def run_training(
-    model: nn.Module,
+    model: nn.Module | None,
     steps: int,
     report_path: Path,
     pipeline_check: bool,
@@ -136,6 +136,8 @@ def run_training(
     data_dir: Path | None = None,
     stop_when_flat: bool = False,
     use_dev_split: bool = False,
+    seed: int = SEED,
+    model_factory=None,
 ) -> dict:
     """Fit `model` on the train split and score the holdout once.
 
@@ -147,10 +149,15 @@ def run_training(
     still scored once, after that choice. The submitted run leaves this off
     and fits the whole train split.
     """
-    set_seed(SEED)
-    if hasattr(model, "initialize"):
+    set_seed(seed)
+    generator = torch.Generator()
+    generator.manual_seed(seed)
+    if model_factory is not None:
+        model = model_factory()
+    elif model is not None and hasattr(model, "initialize"):
         model.initialize()
-    set_seed(SEED)
+    if model is None:
+        raise SystemExit("run_training needs a model or a model_factory")
     data_dir = DATA_DIR if data_dir is None else data_dir
     blob = torch.load(data_dir / "hetero_graph.pt", weights_only=False)
     data = blob["graph"]
@@ -202,7 +209,8 @@ def run_training(
         view = train_view
         loss_rows = rows
         if use_batches:
-            chosen = rows[torch.randperm(rows.shape[0], device=device)[:NOTE_BATCH]]
+            perm = torch.randperm(int(rows.shape[0]), generator=generator)
+            chosen = rows[perm[:NOTE_BATCH].to(device)]
             mask = torch.zeros(data["note"].num_nodes, dtype=torch.bool, device=device)
             mask[chosen] = True
             view = _view_for_notes(data, mask.cpu(), fit_degree, loss_degree).to(device)
@@ -260,7 +268,7 @@ def run_training(
     tie_break = note_tie_break(holdout["note_id"])
     saved_steps = (best_step + 1) if best_step is not None else len(loss_history)
     checkpoint = data_dir / f"{report_path.stem}.pt"
-    torch.save({"state_dict": model.state_dict(), "seed": SEED, "steps": saved_steps}, checkpoint)
+    torch.save({"state_dict": model.state_dict(), "seed": int(seed), "steps": saved_steps}, checkpoint)
     report = {
         "interpretation": (
             "Pipeline check that train.py returns holdout scores. Not a finding about the queue. "
@@ -274,7 +282,7 @@ def run_training(
         "final_loss": last_loss,
         "loss_history": loss_history,
         "checkpoint": checkpoint.name,
-        "provenance": code_provenance(),
+        "provenance": {**code_provenance(), "seed": int(seed)},
         "holdout": evaluate_scores(y_positive, y_labeled, scores, hours, tie_break=tie_break),
     }
     if use_dev_split:

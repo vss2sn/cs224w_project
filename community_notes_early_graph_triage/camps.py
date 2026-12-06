@@ -1,0 +1,247 @@
+"""Camp partitions and the 5 by 5 score grid.
+
+Rank-2 seed j assigns every scored note to mixed, one_camp, or unassigned.
+Cell (i, j) is Recall@1% of snapshot Helpful inside one camp, using method
+seed i and partition j. The three ranges stay separate: across partitions at
+a fixed method seed, across method seeds at a fixed partition, and the
+diagonal. A deterministic method has one row. That row's range is partition
+sensitivity.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import torch
+
+from community_notes_early_graph_triage.config import data_root, results_root
+from community_notes_early_graph_triage.factors import align_factors, camp_labels, coverage_values
+from community_notes_early_graph_triage.metrics import SCORER_STATUS, outcome_targets, tie_capture, write_json
+from community_notes_early_graph_triage.run_queue import _edges, _holdout_frame, _ms
+
+
+def _per_note(note_index: np.ndarray, raters: np.ndarray, values: np.ndarray, n_notes: int):
+    r_out = [np.empty(0, dtype=np.int64) for _ in range(n_notes)]
+    v_out = [np.empty(0, dtype=np.float64) for _ in range(n_notes)]
+    if len(note_index) == 0:
+        return r_out, v_out
+    order = np.argsort(note_index, kind="mergesort")
+    notes = note_index[order]
+    raters = raters[order]
+    values = values[order]
+    change = np.flatnonzero(np.diff(notes)) + 1
+    bounds = np.concatenate([[0], change, [len(notes)]])
+    for i, note in enumerate(notes[bounds[:-1]]):
+        chunk_r = raters[int(bounds[i]) : int(bounds[i + 1])]
+        chunk_v = values[int(bounds[i]) : int(bounds[i + 1])]
+        uniq, idx = np.unique(chunk_r, return_index=True)
+        r_out[int(note)] = uniq
+        v_out[int(note)] = chunk_v[idx]
+    return r_out, v_out
+
+
+def _load_fit(path):
+    with np.load(path) as blob:
+        fit = {key: blob[key].copy() for key in blob.files}
+    fit["mu"] = float(np.asarray(fit["mu"]).reshape(-1)[0])
+    return fit
+
+
+def _compact_on_edges(u: np.ndarray, n_raters: int, fit: dict, map_to_factor: np.ndarray | None) -> np.ndarray:
+    if map_to_factor is None:
+        compact = np.full(n_raters, -1, dtype=np.int64)
+        compact[fit["rater_graph"]] = np.arange(len(fit["rater_graph"]))
+        return compact[u]
+    compact = np.full(int(fit["rater_graph"].max()) + 1, -1, dtype=np.int64)
+    compact[fit["rater_graph"]] = np.arange(len(fit["rater_graph"]))
+    factor_r = map_to_factor[u]
+    out = np.full(len(u), -1, dtype=np.int64)
+    known = factor_r >= 0
+    out[known] = compact[factor_r[known]]
+    return out
+
+
+def _assign(u, n, values, fit, n_raters, n_graph_notes: int, wanted: np.ndarray, map_to_factor):
+    rc = _compact_on_edges(u, n_raters, fit, map_to_factor)
+    pos = np.full(n_graph_notes, -1, dtype=np.int64)
+    pos[wanted] = np.arange(len(wanted))
+    keep = (pos[n] >= 0) & (rc >= 0) if len(n) else np.array([], dtype=bool)
+    raters, helpful = _per_note(pos[n[keep]], rc[keep], values[keep], len(wanted))
+    aligned = align_factors(fit["f_u"], fit["n_train"])
+    labels = np.array(camp_labels(aligned[:, 0], fit["n_train"], raters))
+    minima, defined = coverage_values(aligned, fit["n_train"], raters, helpful)
+    return labels, minima, defined
+
+
+def _population(labels: np.ndarray, y: np.ndarray) -> dict:
+    out = {}
+    for name in ("mixed", "one_camp", "unassigned"):
+        mask = labels == name
+        out[name] = {"n": int(mask.sum()), "n_positive": int(y[mask].sum())}
+    return out
+
+
+def _slice_recall(scores: np.ndarray, y: np.ndarray, mask: np.ndarray) -> float | None:
+    if not np.any(mask) or int(y[mask].sum()) == 0:
+        return None
+    chosen_y = y[mask]
+    k = max(1, int(round(0.01 * len(chosen_y))))
+    expected = tie_capture(scores[mask], chosen_y, k)["positives_expected"]
+    return float(expected / int(chosen_y.sum()))
+
+
+def _expected(scores: np.ndarray, y: np.ndarray, mask: np.ndarray) -> dict:
+    chosen_y = y[mask]
+    n = int(len(chosen_y))
+    positives = int(chosen_y.sum()) if n else 0
+    block = {}
+    for frac in (0.01, 0.05, 0.10):
+        k = max(1, int(round(frac * n))) if n else 0
+        expected = 0.0 if n == 0 else tie_capture(scores[mask], chosen_y, k)["positives_expected"]
+        block[f"{frac:.2f}"] = {
+            "k": k,
+            "n": n,
+            "positives": positives,
+            "expected": expected,
+            "recall": (expected / positives) if positives else None,
+        }
+    return block
+
+
+def _range_row(values: list) -> dict:
+    if any(value is None for value in values):
+        return {"values": values, "status": "incomplete"}
+    arr = np.asarray(values, dtype=float)
+    payload = {"values": [float(value) for value in values], "status": "done", "min": float(arr.min()), "max": float(arr.max())}
+    if len(values) > 1:
+        payload["mean"] = float(arr.mean())
+        payload["std"] = float(arr.std(ddof=1))
+    return payload
+
+
+def _grid(cells: list[list]) -> dict:
+    """Three ranges, kept separate. ``cells[i][j]`` is method seed i on partition j."""
+    n_rows = len(cells)
+    n_cols = len(cells[0]) if cells else 0
+    across_partitions = [_range_row(row) for row in cells]
+    across_seeds = []
+    if n_rows > 1:
+        for j in range(n_cols):
+            across_seeds.append(_range_row([row[j] for row in cells]))
+    diagonal = None
+    if n_rows == n_cols and n_rows > 0:
+        diagonal = _range_row([cells[i][i] for i in range(n_rows)])
+    return {
+        "cells": cells,
+        "range_across_partitions_at_fixed_seed": across_partitions,
+        "range_across_seeds_at_fixed_partition": across_seeds if n_rows > 1 else None,
+        "diagonal": diagonal,
+    }
+
+
+def _scores(path, note_ids: pd.Series) -> np.ndarray:
+    frame = pd.read_parquet(path)
+    return note_ids.astype(str).map(frame.set_index(frame["note_id"].astype(str))["score"]).to_numpy(dtype=np.float64)
+
+
+def _method_paths(root, name: str) -> list:
+    if name in ("newest", "count", "mean"):
+        return [root / name / "scores.parquet"]
+    return [root / name / f"seed_{seed}.parquet" for seed in range(5)]
+
+
+def camps(window: str = "2026-07-01", cutoff: int = 12, dev_start: str | None = "2026-08-01", dev_end: str | None = "2026-09-01", factor_window: str | None = None) -> None:
+    factor_window = factor_window or window
+    data_dir = data_root() / "communitynotes" / "2026-12-05" / window / f"cutoff_{cutoff}"
+    factor_root = results_root() / factor_window / f"cutoff_{cutoff}"
+    factor_paths = [factor_root / "rank2" / f"seed_{seed}_factors.npz" for seed in range(5)]
+    if not all(path.exists() for path in factor_paths):
+        print(f"camps {window} skipped; rank-2 factors are incomplete", flush=True)
+        return
+    blob = torch.load(data_dir / "hetero_graph.pt", weights_only=False)
+    data = blob["graph"]
+    note_ids = [str(note_id) for note_id in blob["note_ids"]]
+    index = {note_id: i for i, note_id in enumerate(note_ids)}
+    pool = pd.read_parquet(data_dir / "pool.parquet")
+    pool["note_id"] = pool["note_id"].astype(str)
+    holdout = _holdout_frame(pool)
+    y, _labeled, _hours = outcome_targets(holdout)
+    holdout_graph = np.array([index[note_id] for note_id in holdout["note_id"]], dtype=np.int64)
+    u, n, values = _edges(data)
+    n_raters = int(data["rater"].num_nodes)
+    n_graph_notes = int(data["note"].num_nodes)
+    map_to_factor = None
+    if factor_window != window:
+        july_ids = pd.read_parquet(data_root() / "communitynotes" / "2026-12-05" / factor_window / f"cutoff_{cutoff}" / "rater_id_map.parquet")["rater_id"].astype(str)
+        oct_ids = pd.read_parquet(data_dir / "rater_id_map.parquet")["rater_id"].astype(str)
+        july_index = {rater_id: i for i, rater_id in enumerate(july_ids)}
+        map_to_factor = np.array([july_index.get(rater_id, -1) for rater_id in oct_ids], dtype=np.int64)
+    partitions = []
+    population = {"holdout": {}, "dev": {}}
+    coverage = {}
+    dev = None
+    dev_y = None
+    dev_graph = None
+    if dev_start and dev_end:
+        dev = pool.loc[(pool["created_ms"] >= _ms(dev_start)) & (pool["created_ms"] < _ms(dev_end))].reset_index(drop=True)
+        dev_y = (dev["outcome"].to_numpy() == "positive").astype(np.int8)
+        dev_graph = np.array([index[note_id] for note_id in dev["note_id"]], dtype=np.int64)
+    for seed, path in enumerate(factor_paths):
+        fit = _load_fit(path)
+        labels, minima, defined = _assign(u, n, values, fit, n_raters, n_graph_notes, holdout_graph, map_to_factor)
+        partitions.append(labels)
+        population["holdout"][f"seed_{seed}"] = _population(labels, y)
+        defined_mask = defined > 0
+        coverage[f"seed_{seed}"] = {
+            "fraction_defined": float(defined.mean()) if len(defined) else None,
+            "mean_coverage_min_where_defined": float(minima[defined_mask].mean()) if defined_mask.any() else None,
+        }
+        if dev is not None and len(dev):
+            dev_labels, _minima, _defined = _assign(u, n, values, fit, n_raters, n_graph_notes, dev_graph, map_to_factor)
+            population["dev"][f"seed_{seed}"] = _population(dev_labels, dev_y)
+        print(f"camps {window} partition {seed}", flush=True)
+        del fit
+    root = results_root() / window / f"cutoff_{cutoff}"
+    methods = ["newest", "count", "mean", "rank1", "rank2", "rank2_spread", "qsmf", "G", "H", "C", "R"]
+    report = {
+        "interpretation": (
+            "A camp is mixed, one_camp, or unassigned from aligned column 1 of rank-2 seed j. "
+            "Cell (i, j) is Recall@1% of snapshot Helpful inside that camp. " + SCORER_STATUS
+        ),
+        "factor_window": factor_window,
+        "population": population,
+        "coverage": coverage,
+        "methods": {},
+    }
+    camp_names = ("mixed", "one_camp", "unassigned")
+    for name in methods:
+        paths = _method_paths(root, name)
+        present = [path for path in paths if path.exists()]
+        if len(present) != len(paths):
+            report["methods"][name] = {"status": "not run" if not present else "incomplete", "n_present": len(present)}
+            continue
+        score_rows = [_scores(path, holdout["note_id"]) for path in present]
+        by_camp = {}
+        for camp in camp_names:
+            cells = []
+            for scores in score_rows:
+                cells.append([_slice_recall(scores, y, labels == camp) for labels in partitions])
+            by_camp[camp] = _grid(cells)
+        if len(score_rows) == len(partitions):
+            expected_key = "expected_helpful_diagonal"
+            expected = [
+                {camp: _expected(scores, y, labels == camp) for camp in camp_names}
+                for scores, labels in zip(score_rows, partitions)
+            ]
+        else:
+            expected_key = "expected_helpful_by_partition"
+            expected = {camp: [_expected(score_rows[0], y, labels == camp) for labels in partitions] for camp in camp_names}
+        report["methods"][name] = {
+            "status": "done",
+            "n_rows": len(score_rows),
+            "n_partitions": len(partitions),
+            "by_camp": by_camp,
+            expected_key: expected,
+        }
+        print(f"camps {window} {name}", flush=True)
+    write_json(root / "camps" / "summary.json", report)

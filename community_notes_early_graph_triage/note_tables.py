@@ -77,6 +77,9 @@ def write_note_tables(status_path: Path, out_dir: Path) -> dict[str, Path]:
 
 
 def main() -> None:
+    from community_notes_early_graph_triage.config import refuse_legacy_write
+
+    refuse_legacy_write()
     if not STATUS_ZIP.exists():
         raise SystemExit(f"missing {STATUS_ZIP}")
     paths = write_note_tables(STATUS_ZIP, DATA_DIR)

@@ -21,10 +21,13 @@ from community_notes_early_graph_triage.config import ENCODER_HOPS, ENCODER_STEP
 
 
 class TypedEncoder(nn.Module):
-    def __init__(self, n_raters: int, width: int = ENCODER_WIDTH, n_features: int = 2):
+    def __init__(self, n_raters: int, width: int = ENCODER_WIDTH, n_features: int = 2, age_hours: float | None = None):
         super().__init__()
         if width != ENCODER_WIDTH or ENCODER_HOPS != 1:
             raise ValueError("encoder width and hop count are fixed in community_notes_early_graph_triage.config and are not a search")
+        self.age_hours = None if age_hours is None else float(age_hours)
+        if self.age_hours is not None:
+            n_features += 1
         self.rater = nn.Embedding(n_raters, width)
         self.alpha = nn.Parameter(torch.empty(len(RELATIONS)))
         # One scale on the aggregated rater vectors. The layer-0 term in the
@@ -56,6 +59,9 @@ class TypedEncoder(nn.Module):
         with none is left out, even if ``fit_degree`` is positive.
         """
         features = data["note"].x
+        if self.age_hours is not None:
+            age = torch.full((features.shape[0], 1), self.age_hours, device=features.device, dtype=features.dtype)
+            features = torch.cat([features, age], dim=1)
         fit_degree = data["rater"].fit_degree
         loss_degree = data["rater"].loss_degree
         note_degree = data["note"].degree
@@ -77,11 +83,18 @@ class TypedEncoder(nn.Module):
             messages = coef.unsqueeze(-1) * self.rater(rater_idx[keep])
             aggregated.index_add_(0, note_idx[keep], messages)
         embedding = self.beta * aggregated
-        logit = self.mlp(torch.cat([embedding, features], dim=-1)).squeeze(-1)
+        if self.mlp[0].in_features == embedding.shape[1]:
+            hidden = embedding
+        else:
+            hidden = torch.cat([embedding, features], dim=-1)
+        logit = self.mlp(hidden).squeeze(-1)
         return torch.sigmoid(logit)
 
 
 def main() -> None:
+    from community_notes_early_graph_triage.config import refuse_legacy_write
+
+    refuse_legacy_write()
     import sys
 
     import pandas as pd

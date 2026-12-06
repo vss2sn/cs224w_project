@@ -50,6 +50,9 @@ class SampleModel(nn.Module):
 
 
 def main() -> None:
+    from community_notes_early_graph_triage.config import refuse_legacy_write
+
+    refuse_legacy_write()
     import sys
 
     import pandas as pd

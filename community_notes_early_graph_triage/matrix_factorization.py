@@ -99,7 +99,7 @@ def _grouped_update(
     return intercept, factor
 
 
-def fit_rater_terms(train: pd.DataFrame, seed: int = 0) -> dict:
+def fit_rater_terms(train: pd.DataFrame, seed: int = 0, max_epochs: int | None = None, stop: bool = True) -> dict:
     """Fit mu, rater terms, and train-split note terms by alternating least squares.
 
     One factor side starts from a seeded normal draw. Both sides at zero is a
@@ -121,7 +121,8 @@ def fit_rater_terms(train: pd.DataFrame, seed: int = 0) -> dict:
     previous = None
     epochs = 0
     penalties = (LAMBDA_I, LAMBDA_F)
-    for epochs in range(1, MF_MAX_EPOCHS + 1):
+    limit = MF_MAX_EPOCHS if max_epochs is None else int(max_epochs)
+    for epochs in range(1, limit + 1):
         target_n = values - mu - i_u[u]
         i_n, f_n = _grouped_update(n, f_u[u], target_n, len(note_ids), penalties)
         target_u = values - mu - i_n[n]
@@ -129,7 +130,7 @@ def fit_rater_terms(train: pd.DataFrame, seed: int = 0) -> dict:
         mu = float(np.mean(values - i_u[u] - i_n[n] - f_u[u] * f_n[n]))
         prediction = mu + i_u[u] + i_n[n] + f_u[u] * f_n[n]
         rmse = float(np.sqrt(np.mean((values - prediction) ** 2)))
-        if previous is not None and previous - rmse < MF_TOL:
+        if stop and previous is not None and previous - rmse < MF_TOL:
             break
         previous = rmse
     return {
@@ -187,7 +188,13 @@ def rmse(ratings: pd.DataFrame, fit: dict) -> float:
     return float(np.sqrt(total / count))
 
 
-def write_rank1_metrics(ratings: pd.DataFrame, window: pd.DataFrame, pool: pd.DataFrame, path: Path) -> dict:
+def write_rank1_metrics(
+    ratings: pd.DataFrame,
+    window: pd.DataFrame,
+    pool: pd.DataFrame,
+    path: Path,
+    seed: int = SEED,
+) -> dict:
     """Holdout ranking by i_n, plus a train-split held-out RMSE that is not that ranking."""
     holdout_ms = int(pd.Timestamp(HOLDOUT_START, tz="UTC").value // 10**6)
     created = window.copy()
@@ -198,10 +205,10 @@ def write_rank1_metrics(ratings: pd.DataFrame, window: pd.DataFrame, pool: pd.Da
     frame["rater_id"] = frame["rater_id"].astype(str)
     frame["created_ms"] = frame["note_id"].map(created_ms)
     fitting = frame.loc[frame["created_ms"] < holdout_ms]
-    train, held_out = hold_out_edges(fitting, MF_HOLDOUT_FRACTION, seed=0)
+    train, held_out = hold_out_edges(fitting, MF_HOLDOUT_FRACTION, seed=seed)
     if edge_pairs(train) & edge_pairs(held_out):
         raise SystemExit("held-out edges were not removed before the fit")
-    fit = fit_rater_terms(train, seed=SEED)
+    fit = fit_rater_terms(train, seed=seed)
     holdout = pool.loc[pool["split"] == "holdout"].reset_index(drop=True)
     holdout_ratings = frame.loc[frame["note_id"].isin(set(holdout["note_id"].astype(str)))]
     intercepts = note_intercepts(holdout_ratings, fit["mu"], fit["i_u"], fit["f_u"], holdout["note_id"])
@@ -230,13 +237,19 @@ def write_rank1_metrics(ratings: pd.DataFrame, window: pd.DataFrame, pool: pd.Da
             "max_abs_rater_factor": factor_abs,
             "note": "Training-edge RMSE is not reported. This number is not a holdout ranking metric.",
         },
-        "provenance": code_provenance(),
+        "provenance": {**code_provenance(), "seed": int(seed)},
     }
     write_json(path, report)
+    pd.DataFrame({"note_id": holdout["note_id"].astype(str), "score": scores}).to_parquet(
+        path.with_suffix(".parquet"), index=False
+    )
     return report
 
 
 def main() -> None:
+    from community_notes_early_graph_triage.config import refuse_legacy_write
+
+    refuse_legacy_write()
     ratings = pd.read_parquet(DATA_DIR / "ratings_pre_cutoff_12h.parquet")
     window = pd.read_parquet(DATA_DIR / "window_notes.parquet")
     pool = pd.read_parquet(DATA_DIR / "pool_12h.parquet")

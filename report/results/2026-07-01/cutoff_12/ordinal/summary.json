@@ -1,0 +1,57 @@
+{
+  "ranks_queue": false,
+  "seeds": [
+    {
+      "seed": 0,
+      "termination_class": "maxiter",
+      "success": false,
+      "valid": false,
+      "heldout_mean_loglik": -0.42625556744052945,
+      "nit": 100,
+      "nfev": 111,
+      "message": "STOP: TOTAL NO. of ITERATIONS REACHED LIMIT"
+    },
+    {
+      "seed": 1,
+      "termination_class": "maxiter",
+      "success": false,
+      "valid": false,
+      "heldout_mean_loglik": -0.41883068486928837,
+      "nit": 100,
+      "nfev": 116,
+      "message": "STOP: TOTAL NO. of ITERATIONS REACHED LIMIT"
+    },
+    {
+      "seed": 2,
+      "termination_class": "maxiter",
+      "success": false,
+      "valid": false,
+      "heldout_mean_loglik": -0.41099714053107156,
+      "nit": 100,
+      "nfev": 119,
+      "message": "STOP: TOTAL NO. of ITERATIONS REACHED LIMIT"
+    },
+    {
+      "seed": 3,
+      "termination_class": "maxiter",
+      "success": false,
+      "valid": false,
+      "heldout_mean_loglik": -0.4341338267770744,
+      "nit": 100,
+      "nfev": 119,
+      "message": "STOP: TOTAL NO. of ITERATIONS REACHED LIMIT"
+    },
+    {
+      "seed": 4,
+      "termination_class": "maxiter",
+      "success": false,
+      "valid": false,
+      "heldout_mean_loglik": -0.4312091293448841,
+      "nit": 100,
+      "nfev": 113,
+      "message": "STOP: TOTAL NO. of ITERATIONS REACHED LIMIT"
+    }
+  ],
+  "status": "not run",
+  "reason": "every seed failed"
+}

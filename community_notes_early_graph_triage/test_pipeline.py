@@ -85,10 +85,11 @@ def test_malformed_rating_line_is_skipped_and_ids_stay_strings(tmp_path):
     assert not pd.api.types.is_numeric_dtype(kept["noteId"])
 
 
-def test_clock_gate_requires_a_thousand_matches_and_a_majority():
-    assert clock_gate_decision(999, 999) == "stop_small_sample"
-    assert clock_gate_decision(1000, 500) == "stop_not_later"
-    assert clock_gate_decision(1000, 501) == "proceed"
+def test_clock_gate_requires_a_thousand_matches_and_at_most_one_percent_errors():
+    assert clock_gate_decision(999, 0, 0, 0) == "stop_small_sample"
+    assert clock_gate_decision(980, 20, 0, 0) == "stop_not_later"
+    assert clock_gate_decision(990, 10, 0, 0) == "proceed"
+    assert clock_gate_decision(990, 0, 0, 11) == "stop_not_later"
 
 
 def test_scores_align_to_pool_order_including_a_degree_zero_note():

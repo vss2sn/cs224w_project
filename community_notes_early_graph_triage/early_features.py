@@ -90,6 +90,9 @@ def write_early_feature_metrics(ratings: pd.DataFrame, pool: pd.DataFrame, path:
 
 
 def main() -> None:
+    from community_notes_early_graph_triage.config import refuse_legacy_write
+
+    refuse_legacy_write()
     ratings_path = DATA_DIR / "ratings_pre_cutoff_12h.parquet"
     pool_path = DATA_DIR / "pool_12h.parquet"
     if not ratings_path.exists() or not pool_path.exists():

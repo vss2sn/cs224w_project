@@ -89,6 +89,9 @@ def evaluate_split(pool: pd.DataFrame) -> dict:
 
 
 def main() -> None:
+    from community_notes_early_graph_triage.config import refuse_legacy_write
+
+    refuse_legacy_write()
     pool_path = DATA_DIR / "pool_12h.parquet"
     if not pool_path.exists():
         raise SystemExit(f"missing {pool_path}; run note_tables first")

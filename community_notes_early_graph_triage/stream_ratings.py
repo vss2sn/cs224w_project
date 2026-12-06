@@ -10,6 +10,8 @@ the helpfulness value. `suggestion` is not read: a raw newline in it splits rows
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import sys
 import zipfile
@@ -37,14 +39,26 @@ from community_notes_early_graph_triage.config import (
     ratings_schema,
 )
 
+BROWSER = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36"}
 READ_COLUMNS = (NOTE_ID_COL, RATER_COL, CLOCK_COL, HELPFULNESS_COL, *TAG_COLUMNS)
 
 
-def clock_gate_decision(n_matched: int, n_later: int, minimum: int = CLOCK_GATE_MIN) -> str:
-    """`proceed` only with at least `minimum` joins and a majority strictly later."""
-    if n_matched < minimum:
+def clock_gate_decision(
+    later: int,
+    equal: int = 0,
+    earlier: int = 0,
+    invalid: int = 0,
+    minimum: int = CLOCK_GATE_MIN,
+) -> str:
+    """Proceed only when the four-way join has at least `minimum` rows and at most 1% errors.
+
+    The denominator is later + equal + earlier + invalid. Equal, earlier, and
+    invalid timestamps are clock errors. A strict majority is not enough.
+    """
+    matched = int(later) + int(equal) + int(earlier) + int(invalid)
+    if matched < minimum:
         return "stop_small_sample"
-    if n_later * 2 <= n_matched:
+    if (int(equal) + int(earlier) + int(invalid)) > 0.01 * matched:
         return "stop_not_later"
     return "proceed"
 
@@ -131,20 +145,37 @@ def prepare_chunk(chunk: pd.DataFrame, window: pd.DataFrame) -> tuple[pd.DataFra
     frame = chunk.copy()
     frame["note_id"] = frame[NOTE_ID_COL].astype(str)
     frame["rater_id"] = frame[RATER_COL].astype(str)
+    # Join on the note id before tag coercion so a bad tag cannot drop a clock row.
+    frame = frame.loc[frame["note_id"].isin(set(window["note_id"].astype(str)))].copy()
+    frame["rating_ms_raw"] = frame[CLOCK_COL].astype(str)
     frame["rating_ms"] = pd.to_numeric(frame[CLOCK_COL], errors="coerce")
     frame["helpfulness"] = frame[HELPFULNESS_COL].astype(str)
     for column in TAG_COLUMNS:
         frame[column] = pd.to_numeric(frame[column], errors="coerce").astype("Int64")
     joined = frame.merge(window, on="note_id", how="inner")
-    joined = joined.loc[joined["rating_ms"].notna()]
-    later = int((joined["rating_ms"] > joined["created_ms"]).sum())
-    known = joined.loc[joined["helpfulness"].isin(HELPFULNESS_CODE)]
-    kept, n_clock_errors = censor_joined(known)
+    invalid = joined["rating_ms"].isna()
+    comparable = joined.loc[~invalid]
+    later_mask = ~invalid & (joined["rating_ms"] > joined["created_ms"])
+    equal_mask = ~invalid & (joined["rating_ms"] == joined["created_ms"])
+    earlier_mask = ~invalid & (joined["rating_ms"] < joined["created_ms"])
+    n_later = int(later_mask.sum())
+    n_equal = int(equal_mask.sum())
+    n_earlier = int(earlier_mask.sum())
+    n_invalid = int(invalid.sum())
+    known = joined.loc[later_mask & joined["helpfulness"].isin(HELPFULNESS_CODE)]
+    kept, _n_clock = censor_joined(known)
     columns = ["note_id", "rater_id", "rating_ms", "helpfulness", *TAG_COLUMNS]
+    errors = joined.loc[equal_mask | earlier_mask | invalid, ["note_id", "rater_id", "rating_ms_raw", "rating_ms", "created_ms"]]
     return kept[columns], {
-        "matched": int(len(joined)),
-        "strictly_later": later,
-        "clock_errors": n_clock_errors,
+        "matched": n_later + n_equal + n_earlier + n_invalid,
+        "later": n_later,
+        "equal": n_equal,
+        "earlier": n_earlier,
+        "invalid": n_invalid,
+        "strictly_later": n_later,
+        "clock_errors": n_equal + n_earlier + n_invalid,
+        "clock_error_rows": errors,
+        "comparable_rows": int(len(comparable)),
     }
 
 
@@ -174,7 +205,7 @@ def shard_status(url: str) -> int:
     status = None
     for attempt in range(3):
         try:
-            response = requests.head(url, timeout=90, allow_redirects=True)
+            response = requests.head(url, headers=BROWSER, timeout=90, allow_redirects=True)
             status = int(response.status_code)
             break
         except requests.RequestException as error:
@@ -184,7 +215,7 @@ def shard_status(url: str) -> int:
         raise SystemExit(f"head {url} failed after retries: {last_error}")
     if status not in (405, 501):
         return status
-    probe = requests.get(url, headers={"Range": "bytes=0-0"}, stream=True, timeout=(30, 60))
+    probe = requests.get(url, headers={**BROWSER, "Range": "bytes=0-0"}, stream=True, timeout=(30, 60))
     try:
         code = int(probe.status_code)
     finally:
@@ -196,7 +227,7 @@ def shard_status(url: str) -> int:
 
 def download_shard(url: str, dest: Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
-    with requests.get(url, stream=True, timeout=(30, 180)) as response:
+    with requests.get(url, headers=BROWSER, stream=True, timeout=(30, 180)) as response:
         response.raise_for_status()
         with dest.open("wb") as handle:
             for piece in response.iter_content(chunk_size=8 * 1024 * 1024):
@@ -204,7 +235,15 @@ def download_shard(url: str, dest: Path) -> None:
                     handle.write(piece)
 
 
-def stream_ratings(window: pd.DataFrame, out_path: Path, tmp_dir: Path) -> dict:
+def stream_ratings(
+    window: pd.DataFrame,
+    out_path: Path,
+    tmp_dir: Path,
+    dedup: bool = True,
+    manifest_path: Path | None = None,
+    error_path: Path | None = None,
+    ratings_url: str | None = None,
+) -> dict:
     """Download each shard, censor it, and write one parquet. Deletes the zip after the shard."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
     partial = out_path.with_suffix(".partial.parquet")
@@ -213,15 +252,20 @@ def stream_ratings(window: pd.DataFrame, out_path: Path, tmp_dir: Path) -> dict:
     writer = None
     matched = 0
     later = 0
+    equal = 0
+    earlier = 0
+    invalid = 0
     clock_errors = 0
     skipped_lines = 0
     shards = []
     decision = "stop_small_sample"
     gate_message = ""
     stop_status = None
+    error_writer = None
+    url_template = RATINGS_URL if ratings_url is None else ratings_url
     try:
         for shard in range(100):
-            url = RATINGS_URL.format(shard=shard)
+            url = url_template.format(shard=shard)
             status = shard_status(url)
             if status == 404:
                 stop_status = 404
@@ -235,6 +279,12 @@ def stream_ratings(window: pd.DataFrame, out_path: Path, tmp_dir: Path) -> dict:
             print(f"downloading {url}")
             try:
                 download_shard(url, zip_path)
+                digest = hashlib.sha256()
+                with zip_path.open("rb") as handle:
+                    for piece in iter(lambda: handle.read(8 * 1024 * 1024), b""):
+                        digest.update(piece)
+                shard_sha = digest.hexdigest()
+                shard_bytes = zip_path.stat().st_size
                 seen_skip = 0
                 shard_rows = 0
                 scanned = 0
@@ -244,21 +294,32 @@ def stream_ratings(window: pd.DataFrame, out_path: Path, tmp_dir: Path) -> dict:
                     kept, counts = prepare_chunk(chunk, window)
                     skipped_lines += skip_total - seen_skip
                     seen_skip = skip_total
-                    if decision != "proceed":
-                        matched += counts["matched"]
-                        later += counts["strictly_later"]
-                        if matched >= CLOCK_GATE_MIN:
-                            decision = clock_gate_decision(matched, later)
-                            print(
-                                f"clock gate sample {matched} strictly_later {later} decision {decision}"
+                    matched += counts["matched"]
+                    later += counts["later"]
+                    equal += counts["equal"]
+                    earlier += counts["earlier"]
+                    invalid += counts["invalid"]
+                    if decision != "proceed" and matched >= CLOCK_GATE_MIN:
+                        decision = clock_gate_decision(later, equal, earlier, invalid)
+                        print(
+                            f"clock gate sample {matched} later {later} equal {equal} "
+                            f"earlier {earlier} invalid {invalid} decision {decision}"
+                        )
+                        if decision != "proceed":
+                            gate_message = (
+                                f"clock gate {decision}: matched {matched}, later {later}, "
+                                f"equal {equal}, earlier {earlier}, invalid {invalid}"
                             )
-                            if decision != "proceed":
-                                gate_message = (
-                                    f"clock gate {decision}: matched {matched}, strictly_later {later}"
-                                )
-                                stop_shard = True
-                                break
+                            stop_shard = True
+                            break
                     clock_errors += counts["clock_errors"]
+                    error_rows = counts["clock_error_rows"]
+                    if error_path is not None and len(error_rows):
+                        error_table = pa.Table.from_pandas(error_rows, preserve_index=False)
+                        if error_writer is None:
+                            error_path.parent.mkdir(parents=True, exist_ok=True)
+                            error_writer = pq.ParquetWriter(error_path, error_table.schema)
+                        error_writer.write_table(error_table)
                     if len(kept):
                         table = _table(kept)
                         if writer is None:
@@ -267,18 +328,30 @@ def stream_ratings(window: pd.DataFrame, out_path: Path, tmp_dir: Path) -> dict:
                         shard_rows += len(kept)
                     if scanned % 2_000_000 < len(chunk):
                         print(f"shard {shard:05d} scanned {scanned} matched {matched} kept {shard_rows}")
-                shards.append({"shard": shard, "kept_rows": shard_rows})
-                print(f"shard {shard:05d} kept {shard_rows}")
+                record = {
+                    "shard": shard,
+                    "url": url,
+                    "byte_size": shard_bytes,
+                    "sha256": shard_sha,
+                    "kept_rows": shard_rows,
+                }
+                shards.append(record)
+                if manifest_path is not None:
+                    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+                    manifest_path.write_text(json.dumps({"shards": shards}, indent=2) + "\n")
+                print(f"shard {shard:05d} kept {shard_rows} sha256 {shard_sha}")
                 if stop_shard:
                     break
             finally:
-                if zip_path.exists():
+                if zip_path.exists() and (manifest_path is None or shards and shards[-1].get("sha256")):
                     zip_path.unlink()
         else:
             gate_message = "stopped after 100 shards without a 404"
     finally:
         if writer is not None:
             writer.close()
+        if error_writer is not None:
+            error_writer.close()
     if not should_publish(decision, stop_status):
         if partial.exists():
             partial.unlink()
@@ -289,23 +362,31 @@ def stream_ratings(window: pd.DataFrame, out_path: Path, tmp_dir: Path) -> dict:
         raise SystemExit(gate_message)
     if not partial.exists():
         raise SystemExit("clock gate passed but no pre-cutoff ratings were kept")
-    table = dedup_table(pq.read_table(partial))
-    temporary = out_path.with_name(out_path.name + ".tmp")
-    if temporary.exists():
-        temporary.unlink()
-    writer = pq.ParquetWriter(temporary, ratings_schema())
-    writer.write_table(table)
-    writer.close()
-    os.replace(temporary, out_path)
-    partial.unlink()
+    if dedup:
+        table = dedup_table(pq.read_table(partial))
+        temporary = out_path.with_name(out_path.name + ".tmp")
+        if temporary.exists():
+            temporary.unlink()
+        writer = pq.ParquetWriter(temporary, ratings_schema())
+        writer.write_table(table)
+        writer.close()
+        os.replace(temporary, out_path)
+        partial.unlink()
+        n_rows = int(table.num_rows)
+    else:
+        os.replace(partial, out_path)
+        n_rows = int(sum(item["kept_rows"] for item in shards))
     report = {
         "shards": shards,
         "matched_for_gate": matched,
         "strictly_later": later,
+        "equal": equal,
+        "earlier": earlier,
+        "invalid": invalid,
         "clock_gate": decision,
         "clock_errors_dropped": clock_errors,
         "malformed_lines_skipped": skipped_lines,
-        "rows": int(table.num_rows),
+        "rows": n_rows,
     }
     return report
 
@@ -319,6 +400,9 @@ def _millis(values: pd.Series) -> pd.Series:
 
 
 def main() -> None:
+    from community_notes_early_graph_triage.config import refuse_legacy_write
+
+    refuse_legacy_write()
     from community_notes_early_graph_triage.metrics import write_json
     from community_notes_early_graph_triage.config import MILESTONE_DIR
 

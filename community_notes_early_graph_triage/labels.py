@@ -47,6 +47,31 @@ WANTED = [
 ]
 
 
+def inconsistent_status_mask(frame: pd.DataFrame) -> pd.Series:
+    """True when there is no first exit and the current status is not NMR."""
+    current = frame["currentStatus"].astype(str)
+    return frame["timestampMillisOfFirstNonNMRStatus"].isna() & (current != NMR)
+
+
+def check_status_rows(frame: pd.DataFrame) -> dict:
+    """Raise on an unknown current status, or on no first exit while current is not NMR.
+
+    ``assign_pool`` does not do this. The data runner calls this before it writes a pool.
+    """
+    current = frame["currentStatus"].astype(str)
+    known = {CRH, CRNH, NMR}
+    unknown = sorted(set(current.unique()) - known)
+    if unknown:
+        raise ValueError(f"unknown currentStatus values: {unknown}")
+    inconsistent = frame["timestampMillisOfFirstNonNMRStatus"].isna() & (current != NMR)
+    if bool(inconsistent.any()):
+        raw = sorted(set(current.loc[inconsistent].tolist()))
+        raise ValueError(
+            "no first non-NMR timestamp and current status is not NEEDS_MORE_RATINGS: " + ", ".join(raw)
+        )
+    return {"currentStatus": sorted(set(current.unique()))}
+
+
 def load_status(path: Path) -> pd.DataFrame:
     """Read the columns the labeler needs from a note-status-history zip or TSV."""
     header = pd.read_csv(path, sep="\t", nrows=0, compression="zip").columns.tolist()

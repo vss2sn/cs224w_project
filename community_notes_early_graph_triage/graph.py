@@ -189,6 +189,9 @@ def write_graph(ratings: pd.DataFrame, window: pd.DataFrame, pool: pd.DataFrame,
 
 
 def main() -> None:
+    from community_notes_early_graph_triage.config import refuse_legacy_write
+
+    refuse_legacy_write()
     ratings = pd.read_parquet(DATA_DIR / "ratings_pre_cutoff_12h.parquet")
     window = pd.read_parquet(DATA_DIR / "window_notes.parquet")
     pool = pd.read_parquet(DATA_DIR / "pool_12h.parquet")
