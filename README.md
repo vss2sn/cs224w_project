@@ -4,6 +4,8 @@ At a cutoff, some notes are still Needs More Ratings. This repository ranks whic
 
 The primary cutoff is 12 hours after note creation. Training uses notes created in July and August 2026. September 2026 is the scored queue. October, March, and June are later checks. The snapshot is the public Community Notes release of 5 December 2026. The observation edge is the newest note-creation time in that file, `2026-12-03T04:46:59.975Z`.
 
+A short reading of the September ranking, the label, notes later withdrawn, and why the replay is not the criterion is in [`ai_summary_of_results.md`](ai_summary_of_results.md). The JSON files under `report/results/` are the source for the counts in that note.
+
 ## Setup
 
 ```bash
@@ -59,6 +61,7 @@ python -m community_notes_early_graph_triage.figures
 
 ## Report
 
+- [`ai_summary_of_results.md`](ai_summary_of_results.md) is a short reading of those results for a reviewer.
 - `report/results/` holds each `summary.json`, the deterministic `metrics.json` files, the camp, matched, dropped, and replay summaries, `selection.json`, `selection_R.json`, `snapshot.json`, and `shards.json`.
 - `report/figures/` holds the pipeline, the five-rater P/Q/R sketch, the signed-rater sample, the budget plot, the camp chart, the cutoff curves, and the month bars.
 
