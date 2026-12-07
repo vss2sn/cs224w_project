@@ -283,7 +283,9 @@ def run_training(
         "loss_history": loss_history,
         "checkpoint": checkpoint.name,
         "provenance": {**code_provenance(), "seed": int(seed)},
-        "holdout": evaluate_scores(y_positive, y_labeled, scores, hours, tie_break=tie_break),
+        "holdout": evaluate_scores(
+            y_positive, y_labeled, scores, hours, tie_break=tie_break, note_ids=holdout["note_id"].to_numpy()
+        ),
     }
     if use_dev_split:
         report["dev_loss_history"] = dev_loss_history
@@ -291,7 +293,13 @@ def run_training(
         report["best_dev_loss"] = best_dev_loss
     if strata is not None:
         report["holdout_by_rating_count"] = evaluate_by_stratum(
-            y_positive, y_labeled, scores, hours, strata, tie_break=tie_break
+            y_positive,
+            y_labeled,
+            scores,
+            hours,
+            strata,
+            tie_break=tie_break,
+            note_ids=holdout["note_id"].to_numpy(),
         )
     write_json(report_path, report)
     print(f"wrote {report_path}")

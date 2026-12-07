@@ -156,5 +156,277 @@
       "recall_draw_mean": 278.0
     }
   },
-  "interpretation": "Recall@K is the share of notes whose snapshot status is CRH. It is not a measure of usefulness to readers, and it is not a count of notes that stayed Helpful."
+  "interpretation": "Recall@K is the share of notes whose snapshot status is CRH. It is not a measure of usefulness to readers, and it is not a count of notes that stayed Helpful.",
+  "by_rating_count": {
+    "0": {
+      "n_pool": 2706,
+      "n_positive": 4,
+      "n_labeled_pair": 8,
+      "auprc_labeled": 0.7708333333333333,
+      "auprc_pool": 0.014604527653401138,
+      "at_frac": {
+        "0.01": {
+          "k": 27,
+          "recall": 0.0,
+          "recall_min": 0.0,
+          "recall_max": 0.0,
+          "ndcg": 0.0,
+          "positives_captured": 0.0,
+          "positives_captured_min": 0,
+          "positives_captured_max": 0,
+          "n_tied_at_boundary": 1,
+          "median_hours_among_captured": null,
+          "n_draws_defined": 0,
+          "n_captured_missing_hours": 0,
+          "recall_draw_mean": 0.0
+        },
+        "0.05": {
+          "k": 135,
+          "recall": 0.5,
+          "recall_min": 0.5,
+          "recall_max": 0.5,
+          "ndcg": 0.12377321069918572,
+          "positives_captured": 2.0,
+          "positives_captured_min": 2,
+          "positives_captured_max": 2,
+          "n_tied_at_boundary": 1,
+          "median_hours_among_captured": 305.0899715277778,
+          "n_draws_defined": 32,
+          "n_captured_missing_hours": 0,
+          "recall_draw_mean": 2.0
+        },
+        "0.10": {
+          "k": 271,
+          "recall": 0.75,
+          "recall_min": 0.75,
+          "recall_max": 0.75,
+          "ndcg": 0.17784869721617175,
+          "positives_captured": 3.0,
+          "positives_captured_min": 3,
+          "positives_captured_max": 3,
+          "n_tied_at_boundary": 1,
+          "median_hours_among_captured": 301.95520694444446,
+          "n_draws_defined": 32,
+          "n_captured_missing_hours": 0,
+          "recall_draw_mean": 3.0
+        }
+      }
+    },
+    "1": {
+      "n_pool": 8421,
+      "n_positive": 18,
+      "n_labeled_pair": 23,
+      "auprc_labeled": 0.7702800734169917,
+      "auprc_pool": 0.0035332009474037776,
+      "at_frac": {
+        "0.01": {
+          "k": 84,
+          "recall": 0.0,
+          "recall_min": 0.0,
+          "recall_max": 0.0,
+          "ndcg": 0.0,
+          "positives_captured": 0.0,
+          "positives_captured_min": 0,
+          "positives_captured_max": 0,
+          "n_tied_at_boundary": 1,
+          "median_hours_among_captured": null,
+          "n_draws_defined": 0,
+          "n_captured_missing_hours": 0,
+          "recall_draw_mean": 0.0
+        },
+        "0.05": {
+          "k": 421,
+          "recall": 0.1111111111111111,
+          "recall_min": 0.1111111111111111,
+          "recall_max": 0.1111111111111111,
+          "ndcg": 0.03974777013858739,
+          "positives_captured": 2.0,
+          "positives_captured_min": 2,
+          "positives_captured_max": 2,
+          "n_tied_at_boundary": 1,
+          "median_hours_among_captured": 200.102915,
+          "n_draws_defined": 32,
+          "n_captured_missing_hours": 0,
+          "recall_draw_mean": 2.0
+        },
+        "0.10": {
+          "k": 842,
+          "recall": 0.2222222222222222,
+          "recall_min": 0.2222222222222222,
+          "recall_max": 0.2222222222222222,
+          "ndcg": 0.0724863931685493,
+          "positives_captured": 4.0,
+          "positives_captured_min": 4,
+          "positives_captured_max": 4,
+          "n_tied_at_boundary": 1,
+          "median_hours_among_captured": 70.63534152777777,
+          "n_draws_defined": 32,
+          "n_captured_missing_hours": 0,
+          "recall_draw_mean": 4.0
+        }
+      }
+    },
+    "10+": {
+      "n_pool": 46389,
+      "n_positive": 2609,
+      "n_labeled_pair": 3179,
+      "auprc_labeled": 0.8131867430547746,
+      "auprc_pool": 0.054926863843171234,
+      "at_frac": {
+        "0.01": {
+          "k": 464,
+          "recall": 0.010732081257186662,
+          "recall_min": 0.010732081257186662,
+          "recall_max": 0.010732081257186662,
+          "ndcg": 0.06905563424018875,
+          "positives_captured": 28.0,
+          "positives_captured_min": 28,
+          "positives_captured_max": 28,
+          "n_tied_at_boundary": 1,
+          "median_hours_among_captured": 23.758679722222222,
+          "n_draws_defined": 32,
+          "n_captured_missing_hours": 0,
+          "recall_draw_mean": 28.0
+        },
+        "0.05": {
+          "k": 2319,
+          "recall": 0.0540436949022614,
+          "recall_min": 0.0540436949022614,
+          "recall_max": 0.0540436949022614,
+          "ndcg": 0.06257123711548265,
+          "positives_captured": 141.0,
+          "positives_captured_min": 141,
+          "positives_captured_max": 141,
+          "n_tied_at_boundary": 1,
+          "median_hours_among_captured": 25.32597861111111,
+          "n_draws_defined": 32,
+          "n_captured_missing_hours": 0,
+          "recall_draw_mean": 141.0
+        },
+        "0.10": {
+          "k": 4639,
+          "recall": 0.09965504024530472,
+          "recall_min": 0.09965504024530472,
+          "recall_max": 0.09965504024530472,
+          "ndcg": 0.09395892279324664,
+          "positives_captured": 260.0,
+          "positives_captured_min": 260,
+          "positives_captured_max": 260,
+          "n_tied_at_boundary": 1,
+          "median_hours_among_captured": 24.771194583333333,
+          "n_draws_defined": 32,
+          "n_captured_missing_hours": 0,
+          "recall_draw_mean": 260.0
+        }
+      }
+    },
+    "2-4": {
+      "n_pool": 13927,
+      "n_positive": 32,
+      "n_labeled_pair": 107,
+      "auprc_labeled": 0.41243268210765244,
+      "auprc_pool": 0.003903737909766677,
+      "at_frac": {
+        "0.01": {
+          "k": 139,
+          "recall": 0.03125,
+          "recall_min": 0.03125,
+          "recall_max": 0.03125,
+          "ndcg": 0.014895897350161103,
+          "positives_captured": 1.0,
+          "positives_captured_min": 1,
+          "positives_captured_max": 1,
+          "n_tied_at_boundary": 1,
+          "median_hours_among_captured": 20.54575,
+          "n_draws_defined": 32,
+          "n_captured_missing_hours": 0,
+          "recall_draw_mean": 1.0
+        },
+        "0.05": {
+          "k": 696,
+          "recall": 0.125,
+          "recall_min": 0.125,
+          "recall_max": 0.125,
+          "ndcg": 0.05124648351343781,
+          "positives_captured": 4.0,
+          "positives_captured_min": 4,
+          "positives_captured_max": 4,
+          "n_tied_at_boundary": 1,
+          "median_hours_among_captured": 114.75609097222221,
+          "n_draws_defined": 32,
+          "n_captured_missing_hours": 0,
+          "recall_draw_mean": 4.0
+        },
+        "0.10": {
+          "k": 1393,
+          "recall": 0.21875,
+          "recall_min": 0.21875,
+          "recall_max": 0.21875,
+          "ndcg": 0.0824917910846321,
+          "positives_captured": 7.0,
+          "positives_captured_min": 7,
+          "positives_captured_max": 7,
+          "n_tied_at_boundary": 1,
+          "median_hours_among_captured": 41.40012472222222,
+          "n_draws_defined": 32,
+          "n_captured_missing_hours": 0,
+          "recall_draw_mean": 7.0
+        }
+      }
+    },
+    "5-9": {
+      "n_pool": 13120,
+      "n_positive": 134,
+      "n_labeled_pair": 284,
+      "auprc_labeled": 0.5226759070295448,
+      "auprc_pool": 0.01166402871427639,
+      "at_frac": {
+        "0.01": {
+          "k": 131,
+          "recall": 0.014925373134328358,
+          "recall_min": 0.014925373134328358,
+          "recall_max": 0.014925373134328358,
+          "ndcg": 0.012079613419083287,
+          "positives_captured": 2.0,
+          "positives_captured_min": 2,
+          "positives_captured_max": 2,
+          "n_tied_at_boundary": 1,
+          "median_hours_among_captured": 152.94096152777777,
+          "n_draws_defined": 32,
+          "n_captured_missing_hours": 0,
+          "recall_draw_mean": 2.0
+        },
+        "0.05": {
+          "k": 656,
+          "recall": 0.06716417910447761,
+          "recall_min": 0.06716417910447761,
+          "recall_max": 0.06716417910447761,
+          "ndcg": 0.04376659750850633,
+          "positives_captured": 9.0,
+          "positives_captured_min": 9,
+          "positives_captured_max": 9,
+          "n_tied_at_boundary": 1,
+          "median_hours_among_captured": 66.29028694444445,
+          "n_draws_defined": 32,
+          "n_captured_missing_hours": 0,
+          "recall_draw_mean": 9.0
+        },
+        "0.10": {
+          "k": 1312,
+          "recall": 0.11940298507462686,
+          "recall_min": 0.11940298507462686,
+          "recall_max": 0.11940298507462686,
+          "ndcg": 0.07096558808729089,
+          "positives_captured": 16.0,
+          "positives_captured_min": 16,
+          "positives_captured_max": 16,
+          "n_tied_at_boundary": 1,
+          "median_hours_among_captured": 46.371042777777774,
+          "n_draws_defined": 32,
+          "n_captured_missing_hours": 0,
+          "recall_draw_mean": 16.0
+        }
+      }
+    }
+  }
 }

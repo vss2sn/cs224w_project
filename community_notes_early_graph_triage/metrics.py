@@ -98,7 +98,7 @@ def write_json(path: Path, payload: dict) -> None:
 
 
 def rating_count_bin(counts: np.ndarray) -> np.ndarray:
-    """Bins for the early-rating-count stratification. Unused until ratings are joined."""
+    """Bins for the early-rating-count stratification: 0, 1, 2-4, 5-9, and 10+."""
     counts = np.asarray(counts)
     bins = np.full(counts.shape, "10+", dtype=object)
     bins[counts <= 0] = "0"
@@ -353,11 +353,18 @@ def evaluate_by_stratum(
     strata: np.ndarray,
     fractions: tuple[float, ...] = (0.01, 0.05, 0.10),
     tie_break: np.ndarray | None = None,
+    note_ids: np.ndarray | None = None,
 ) -> dict:
-    """Same metrics inside each early-rating-count bin. K is a fraction of the bin."""
+    """Same metrics inside each early-rating-count bin. K is a fraction of the bin.
+
+    ``note_ids`` selects the same 32 note-id draws as the full-pool metrics.
+    A bin then breaks ties the same way NDCG and median hours do on the queue.
+    """
     strata = np.asarray(strata)
     if tie_break is not None:
         tie_break = np.asarray(tie_break)
+    if note_ids is not None:
+        note_ids = np.asarray(note_ids)
     out = {}
     for name in sorted(set(strata.tolist())):
         mask = strata == name
@@ -368,12 +375,47 @@ def evaluate_by_stratum(
             hours[mask],
             fractions,
             None if tie_break is None else tie_break[mask],
+            None if note_ids is None else note_ids[mask],
         )
     return out
 
 
-def code_provenance() -> dict:
-    """Git revision and a hash of this package, so a metric file names the code that wrote it."""
+def _input_records() -> dict:
+    """Status-file hash and a hash of the shard manifest, when those files exist.
+
+    The ratings parquet is not hashed here. ``snapshot.json`` already stores the
+    status zip's sha256, and ``shards.json`` lists each ratings shard.
+    """
+    from community_notes_early_graph_triage.config import results_root
+
+    found = {}
+    directories = [results_root(), Path(__file__).resolve().parents[1] / "report" / "results"]
+    for directory in directories:
+        snapshot = directory / "snapshot.json"
+        shards = directory / "shards.json"
+        if "status_sha256" not in found and snapshot.exists():
+            payload = json.loads(snapshot.read_text())
+            if payload.get("sha256"):
+                found["status_sha256"] = payload["sha256"]
+        if "shards_manifest_sha256" not in found and shards.exists():
+            found["shards_manifest_sha256"] = hashlib.sha256(shards.read_bytes()).hexdigest()
+    return found
+
+
+def code_provenance(
+    *,
+    frozen_steps: int | None = None,
+    hops: int | None = None,
+    width: int | None = None,
+    batch_size: int | None = None,
+    include_run: bool = False,
+) -> dict:
+    """Git revision and a hash of this package, so a metric file names the code that wrote it.
+
+    ``encoder_steps`` stays the milestone default. Pass ``include_run`` from a
+    fit so the file also records that run's step count, width, hops, and batch
+    size. ``batch_size`` null means the full graph.
+    """
     from community_notes_early_graph_triage.config import ADAM_LR, ENCODER_HOPS, ENCODER_STEPS, ENCODER_WIDTH, SEED
 
     root = Path(__file__).resolve().parent
@@ -384,7 +426,7 @@ def code_provenance() -> dict:
         digest.update(path.read_bytes())
     repo = root.parent
     head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True)
-    return {
+    payload = {
         "git_head": head.stdout.strip() if head.returncode == 0 else None,
         "cn_sha256": digest.hexdigest(),
         "seed": SEED,
@@ -392,4 +434,18 @@ def code_provenance() -> dict:
         "encoder_width": ENCODER_WIDTH,
         "encoder_hops": ENCODER_HOPS,
         "encoder_steps": ENCODER_STEPS,
+        "encoder_steps_role": (
+            "milestone default stored in config.py; a final fit's step count is that run's frozen_steps"
+        ),
     }
+    inputs = _input_records()
+    if inputs:
+        payload["inputs"] = inputs
+    if include_run:
+        payload["run"] = {
+            "frozen_steps": None if frozen_steps is None else int(frozen_steps),
+            "hops": None if hops is None else int(hops),
+            "width": None if width is None else int(width),
+            "batch_size": None if batch_size is None else int(batch_size),
+        }
+    return payload

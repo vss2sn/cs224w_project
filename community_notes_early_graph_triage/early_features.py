@@ -53,11 +53,12 @@ def score_frame(pool: pd.DataFrame, counts: pd.DataFrame) -> pd.DataFrame:
 
 def _report(pool: pd.DataFrame, scores: np.ndarray, strata: np.ndarray) -> dict:
     y_positive, y_labeled, hours = outcome_targets(pool)
+    note_ids = pool["note_id"].to_numpy()
     tie_break = note_tie_break(pool["note_id"])
     return {
-        "scores": evaluate_scores(y_positive, y_labeled, scores, hours, tie_break=tie_break),
+        "scores": evaluate_scores(y_positive, y_labeled, scores, hours, tie_break=tie_break, note_ids=note_ids),
         "by_rating_count": evaluate_by_stratum(
-            y_positive, y_labeled, scores, hours, strata, tie_break=tie_break
+            y_positive, y_labeled, scores, hours, strata, tie_break=tie_break, note_ids=note_ids
         ),
     }
 

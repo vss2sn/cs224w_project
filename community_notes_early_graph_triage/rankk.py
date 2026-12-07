@@ -4,6 +4,8 @@ The objective is half the residual sum of squares, plus (lambda_i / 2) on
 intercepts and (lambda_f / 2) on every factor entry. Rank 1 uses the same
 2 by 2 update as ``fit_rater_terms``. Rank 2 and rank 3 use the (k+1) ridge.
 The stop is a relative drop in that objective below 1e-4, or 50 epochs.
+A rise restores the previous iterate. The returned factors are that
+accepted iterate, and the rise is not stored in the objective history.
 A held-out note solves the same ridge with rater terms frozen.
 """
 
@@ -78,7 +80,8 @@ def fit_factors_indexed(
     penalties = (LAMBDA_I, LAMBDA_F)
     pen = np.array([LAMBDA_I] + [LAMBDA_F] * n_factors, dtype=np.float64)
     previous = None
-    epochs = 0
+    saved = None
+    accepted = 0
     history = []
     for epochs in range(1, max_epochs + 1):
         if n_factors == 1:
@@ -88,22 +91,34 @@ def fit_factors_indexed(
         else:
             ones = np.ones((len(values), 1), dtype=np.float64)
             theta_n = grouped_ridge(n, np.concatenate([ones, f_u[u]], axis=1), values - mu - i_u[u], n_notes, pen)
-            i_n = theta_n[:, 0]
-            f_n = theta_n[:, 1:]
+            i_n = theta_n[:, 0].copy()
+            f_n = theta_n[:, 1:].copy()
             theta_u = grouped_ridge(u, np.concatenate([ones, f_n[n]], axis=1), values - mu - i_n[n], n_raters, pen)
-            i_u = theta_u[:, 0]
-            f_u = theta_u[:, 1:]
+            i_u = theta_u[:, 0].copy()
+            f_u = theta_u[:, 1:].copy()
             product = np.sum(f_u[u] * f_n[n], axis=1)
         mu = float(np.mean(values - i_u[u] - i_n[n] - product)) if len(values) else 0.0
         current = objective(values, mu, i_u, i_n, f_u, f_n, u, n)
+        if stop and previous is not None and previous != 0.0:
+            drop = (previous - current) / abs(previous)
+            if drop < 0:
+                mu, i_u, i_n, f_u, f_n = saved
+                break
+            history.append(current)
+            accepted = epochs
+            saved = (mu, i_u.copy(), i_n.copy(), f_u.copy(), f_n.copy())
+            previous = current
+            if drop < tol:
+                break
+            continue
         history.append(current)
-        if stop and previous is not None and previous != 0.0 and (previous - current) / abs(previous) < tol:
-            break
+        accepted = epochs
+        saved = (mu, i_u.copy(), i_n.copy(), f_u.copy(), f_n.copy())
         previous = current
     n_train = np.bincount(u, minlength=n_raters).astype(np.int64)
     return {
         "mu": mu,
-        "epochs": epochs,
+        "epochs": accepted,
         "objective": history[-1] if history else None,
         "objective_history": history,
         "i_u": i_u,

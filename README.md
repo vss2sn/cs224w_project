@@ -47,7 +47,9 @@ python -m community_notes_early_graph_triage.primary
 python -m community_notes_early_graph_triage.run_queue factors
 python -m community_notes_early_graph_triage.run_queue relational
 python -m community_notes_early_graph_triage.run_queue cutoff-neural
+python -m community_notes_early_graph_triage.run_queue cutoffs
 python -m community_notes_early_graph_triage.run_queue months-neural
+python -m community_notes_early_graph_triage.run_queue months
 python -m community_notes_early_graph_triage.run_queue october
 python -m community_notes_early_graph_triage.run_queue heads
 python -m community_notes_early_graph_triage.assemble matched
@@ -56,6 +58,8 @@ python -m community_notes_early_graph_triage.assemble replay
 python -m community_notes_early_graph_triage.assemble camps
 python -m community_notes_early_graph_triage.figures
 ```
+
+`cutoff-neural` and `months-neural` refit the encoders only. `cutoffs` and `months` repeat those neural refits and also fit rank 1 and rank 2 for the other cutoffs and for March and June.
 
 `python -m community_notes_early_graph_triage.archive` is the stream that published the 48-hour ratings parquet. The published run already passed the clock gate. Summaries, figures, and provenance files from that run are copied under `report/` so a clone can read them without the raw archive.
 

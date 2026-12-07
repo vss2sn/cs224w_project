@@ -9,6 +9,7 @@ timing does not start later seeds.
 from __future__ import annotations
 
 import json
+import os
 import resource
 import sys
 import time
@@ -26,7 +27,15 @@ from community_notes_early_graph_triage.factors import align_factors, camp_label
 from community_notes_early_graph_triage.fit import _load, _prepare, choose_batch_size, fit_steps, score_holdout
 from community_notes_early_graph_triage.heads import CountMeanHead, ExtraFeatures
 from community_notes_early_graph_triage.matched import kept_groups, method_group_stats, pooled, size_weighted
-from community_notes_early_graph_triage.metrics import SCORER_STATUS, evaluate_scores, outcome_targets, write_json
+from community_notes_early_graph_triage.metrics import (
+    SCORER_STATUS,
+    code_provenance,
+    evaluate_by_stratum,
+    evaluate_scores,
+    outcome_targets,
+    rating_count_bin,
+    write_json,
+)
 from community_notes_early_graph_triage.ordinal_model import fit_ordinal, heldout_mean_loglik
 from community_notes_early_graph_triage.qsmf import fit_qsmf, solve_notes
 from community_notes_early_graph_triage.rankk import fit_factors_indexed, grouped_ridge, solve_note_terms
@@ -122,6 +131,78 @@ def _holdout_frame(pool: pd.DataFrame) -> pd.DataFrame:
     return pool.loc[pool["split"] == "holdout"].reset_index(drop=True)
 
 
+def _bin_context(window: str, cutoff: int, cache: dict) -> tuple[pd.DataFrame, dict[str, float]] | None:
+    data_dir = _data(window, cutoff)
+    if data_dir not in cache:
+        graph_path = data_dir / "hetero_graph.pt"
+        pool_path = data_dir / "pool.parquet"
+        if not graph_path.exists() or not pool_path.exists():
+            cache[data_dir] = None
+        else:
+            blob = torch.load(graph_path, weights_only=False)
+            counts = blob["graph"]["note"].x[:, 0].detach().cpu().numpy()
+            mapping = {str(note_id): float(counts[i]) for i, note_id in enumerate(blob["note_ids"])}
+            cache[data_dir] = (_holdout_frame(pd.read_parquet(pool_path).assign(note_id=lambda frame: frame["note_id"].astype(str))), mapping)
+    return cache[data_dir]
+
+
+def _bins_from_scores(holdout: pd.DataFrame, score_path: Path, counts: dict[str, float]) -> dict | None:
+    frame = pd.read_parquet(score_path)
+    score_of = dict(zip(frame["note_id"].astype(str), frame["score"].astype(float)))
+    ids = holdout["note_id"].astype(str).to_numpy()
+    if any(note_id not in score_of or note_id not in counts for note_id in ids):
+        return None
+    scores = np.array([score_of[note_id] for note_id in ids], dtype=np.float64)
+    early = np.array([counts[note_id] for note_id in ids], dtype=np.float64)
+    y_positive, y_labeled, hours = outcome_targets(holdout)
+    return evaluate_by_stratum(y_positive, y_labeled, scores, hours, rating_count_bin(early), note_ids=ids)
+
+
+def _ensure_bins(path: Path, score_path: Path, key: str, window: str, cutoff: int, cache: dict) -> bool:
+    """Add rating-count bins from a saved score file. Leave the stored recall block in place."""
+    if not path.exists() or not score_path.exists():
+        return False
+    report = json.loads(path.read_text())
+    if key in report:
+        return False
+    if key == "holdout_by_rating_count" and "holdout" not in report:
+        return False
+    context = _bin_context(window, cutoff, cache)
+    if context is None:
+        return False
+    block = _bins_from_scores(context[0], score_path, context[1])
+    if block is None:
+        print(f"skip bins {path}", flush=True)
+        return False
+    report[key] = block
+    write_json(path, report)
+    print(f"bins {path}", flush=True)
+    return True
+
+
+def fill_saved_score_bins(root: Path | None = None) -> int:
+    """Fill bins for count, mean, newest, rank 1, rank 2, and scored seed files."""
+    root = results_root() if root is None else root
+    cache: dict = {}
+    updated = 0
+    for path in sorted(root.glob("2026-*/cutoff_*/*/*.json")):
+        if path.name == "summary.json":
+            continue
+        window = path.parents[2].name
+        cutoff = int(path.parents[1].name.split("_")[1])
+        if path.parent.name in ("count", "mean", "newest") and path.name == "metrics.json":
+            key = "by_rating_count"
+            scores = path.parent / "scores.parquet"
+        elif path.name.startswith("seed_") and path.suffix == ".json" and path.parent.name not in ("rank3", "ordinal"):
+            key = "holdout_by_rating_count"
+            scores = path.with_suffix(".parquet")
+        else:
+            continue
+        if _ensure_bins(path, scores, key, window, cutoff, cache):
+            updated += 1
+    return updated
+
+
 def score_baselines(window: str, cutoff: int) -> None:
     data_dir = _data(window, cutoff)
     blob = torch.load(data_dir / "hetero_graph.pt", weights_only=False)
@@ -137,6 +218,8 @@ def score_baselines(window: str, cutoff: int) -> None:
     y_positive, y_labeled, hours = outcome_targets(holdout)
     note_ids = holdout["note_id"].to_numpy()
     out = _out(window, cutoff)
+    strata = rating_count_bin(count)
+    cache: dict = {}
     for name, scores in (
         ("count", rating_count_scores(count)),
         ("mean", mean_helpfulness_scores(mean_score)),
@@ -144,10 +227,19 @@ def score_baselines(window: str, cutoff: int) -> None:
     ):
         destination = out / name
         destination.mkdir(parents=True, exist_ok=True)
-        pd.DataFrame({"note_id": note_ids.astype(str), "score": scores}).to_parquet(destination / "scores.parquet", index=False)
+        metrics_path = destination / "metrics.json"
+        scores_path = destination / "scores.parquet"
+        if metrics_path.exists() and scores_path.exists():
+            _ensure_bins(metrics_path, scores_path, "by_rating_count", window, cutoff, cache)
+            print(f"{window} cutoff {cutoff} {name} kept", flush=True)
+            continue
+        pd.DataFrame({"note_id": note_ids.astype(str), "score": scores}).to_parquet(scores_path, index=False)
         report = evaluate_scores(y_positive, y_labeled, scores, hours, note_ids=note_ids)
         report["interpretation"] = SCORER_STATUS
-        write_json(destination / "metrics.json", report)
+        report["by_rating_count"] = evaluate_by_stratum(
+            y_positive, y_labeled, scores, hours, strata, note_ids=note_ids
+        )
+        write_json(metrics_path, report)
         print(f"{window} cutoff {cutoff} {name} recall@1% {report['at_frac']['0.01']['recall']}", flush=True)
 
 
@@ -217,6 +309,10 @@ def run_factors(window: str, cutoff: int, holdout_day: str, seeds: range = range
     stopped = {k: False for k in ranks}
     stopped["qsmf"] = False
     stopped["ordinal"] = False
+    bin_cache: dict = {}
+    early = data["note"].x[:, 0].detach().cpu().numpy()
+    holdout_counts = np.array([early[index[note_id]] for note_id in holdout["note_id"]], dtype=np.float64)
+    holdout_strata = rating_count_bin(holdout_counts)
     for seed in seeds:
         chosen = _split(len(train_idx), seed)
         fit_idx = train_idx[~chosen]
@@ -240,6 +336,8 @@ def run_factors(window: str, cutoff: int, holdout_day: str, seeds: range = range
                 with np.load(npz_path) as blob:
                     fitted[k] = {key: blob[key].copy() for key in blob.files}
                 fitted[k]["mu"] = float(np.asarray(fitted[k]["mu"]).reshape(-1)[0])
+                if k < 3:
+                    _ensure_bins(destination, destination.with_suffix(".parquet"), "holdout_by_rating_count", window, cutoff, bin_cache)
                 print(f"rank{k} seed {seed} kept", flush=True)
                 continue
             started = time.perf_counter()
@@ -263,10 +361,18 @@ def run_factors(window: str, cutoff: int, holdout_day: str, seeds: range = range
                 "wall_seconds": wall,
                 **_peak(),
                 "fit_check": {"rmse_held_out": rmse, "n_held_out": int(len(held_idx)), "n_train": int(len(fit_idx)), "n_unseen_rater_edges": unseen_r, "n_unseen_note_edges": unseen_n},
-                "queue_ranking": k < 3,
+                "scores_the_queue": k < 3,
             }
             if k < 3:
                 payload["holdout"] = evaluate_scores(y_positive, y_labeled, intercept, hours, note_ids=holdout["note_id"].to_numpy())
+                payload["holdout_by_rating_count"] = evaluate_by_stratum(
+                    y_positive,
+                    y_labeled,
+                    intercept,
+                    hours,
+                    holdout_strata,
+                    note_ids=holdout["note_id"].to_numpy(),
+                )
             destination.parent.mkdir(parents=True, exist_ok=True)
             write_json(destination, payload)
             pd.DataFrame({"note_id": holdout["note_id"].astype(str), "score": intercept}).to_parquet(destination.with_suffix(".parquet"), index=False)
@@ -311,13 +417,23 @@ def run_factors(window: str, cutoff: int, holdout_day: str, seeds: range = range
         values_k = rank_rmse[k]
         present = [value for value in values_k if value is not None]
         summary = _five(present, metric="rmse_held_out", n_factors=k)
+        summary["fit_complete"] = summary.get("status") == "done"
         if k == 3 and len(rank_rmse[2]) == 5 and all(v is not None for v in rank_rmse[2]) and len(present) == 5:
             base = np.asarray(rank_rmse[2], dtype=float)
             summary["queue_ranking"] = bool(base.mean() - np.mean(present) > base.std(ddof=1))
+            summary["queue_ranking_rule"] = (
+                "true only when rank-3 held-out RMSE is lower than rank 2 by more than rank 2's seed standard deviation"
+            )
         elif k == 3:
             summary["queue_ranking"] = False
+            summary["queue_ranking_rule"] = (
+                "true only when rank-3 held-out RMSE is lower than rank 2 by more than rank 2's seed standard deviation"
+            )
         else:
-            summary["queue_ranking"] = summary.get("status") == "done"
+            summary["queue_ranking"] = bool(summary["fit_complete"])
+            summary["queue_ranking_rule"] = (
+                "true when the five seeds finish and this rank scores the queue; it is not an RMSE comparison against another rank"
+            )
         write_json(out / f"rank{k}" / "summary.json", summary)
 
 
@@ -537,6 +653,7 @@ def run_relational(window: str = "2026-07-01") -> None:
             "cap": cap,
             "candidates": [{"loss": item[0], "steps": item[1], "hops": item[2], "width": item[3]} for item in best],
             "histories": histories,
+            "provenance": code_provenance(include_run=True, frozen_steps=step, hops=hops, width=width, batch_size=batch),
         }
         write_json(selection_path, selection)
         print(f"selected R hops {hops} width {width} steps {step}", flush=True)
@@ -644,16 +761,50 @@ def run_month(window: str, select_fit_before: str, select_eval_from: str, select
         run_factors(window, 12, score_from, extras=False)
 
 
+def _october_remap_decision(payload: dict | None, map_has_sentinel: bool) -> str:
+    """``finish`` a pending swap, ``done`` when the published pair is complete, else ``build``."""
+    if payload is not None and payload.get("remap_status") == "pending":
+        return "finish"
+    if payload is not None and map_has_sentinel:
+        return "done"
+    return "build"
+
+
+def _finish_october_remap(oct_dir: Path, marker: Path, report: dict) -> dict:
+    """Move the prepared graph and rater map into place, then mark the swap complete.
+
+    The pending marker is written only after both temporary files exist. A
+    restart that sees ``pending`` finishes whichever of those files is still
+    temporary. Replacing the graph before the map is then recoverable.
+    """
+    graph_tmp = oct_dir / "hetero_graph.remapping.pt"
+    map_tmp = oct_dir / "rater_id_map.remapping.parquet"
+    if graph_tmp.exists():
+        os.replace(graph_tmp, oct_dir / "hetero_graph.pt")
+    if map_tmp.exists():
+        os.replace(map_tmp, oct_dir / "rater_id_map.parquet")
+    done = dict(report)
+    done["remap_status"] = "complete"
+    write_json(marker, done)
+    return done
+
+
 def _remap_october() -> dict:
     """Rebuild the October graph on the July–August rater index plus one sentinel."""
     marker = results_root() / "2026-10-01" / "rater_coverage.json"
-    map_path = _data("2026-10-01", 12) / "rater_id_map.parquet"
-    if marker.exists() and map_path.exists():
-        saved = pd.read_parquet(map_path)["rater_id"].astype(str)
-        if bool((saved == "__sentinel__").any()):
-            return json.loads(marker.read_text())
-    july_dir = _data("2026-07-01", 12)
     oct_dir = _data("2026-10-01", 12)
+    map_path = oct_dir / "rater_id_map.parquet"
+    payload = json.loads(marker.read_text()) if marker.exists() else None
+    map_has_sentinel = False
+    if map_path.exists():
+        saved = pd.read_parquet(map_path)["rater_id"].astype(str)
+        map_has_sentinel = bool((saved == "__sentinel__").any())
+    decision = _october_remap_decision(payload, map_has_sentinel)
+    if decision == "finish":
+        return _finish_october_remap(oct_dir, marker, payload or {})
+    if decision == "done":
+        return payload
+    july_dir = _data("2026-07-01", 12)
     july = torch.load(july_dir / "hetero_graph.pt", weights_only=False)
     october = torch.load(oct_dir / "hetero_graph.pt", weights_only=False)
     july_ids = pd.read_parquet(july_dir / "rater_id_map.parquet")["rater_id"].astype(str).tolist()
@@ -685,13 +836,20 @@ def _remap_october() -> dict:
             graph["note", f"rev_{relation}", "rater"].edge_index = backward
     graph["rater"].num_nodes = sentinel + 1
     rater_ids = ja_ids + ["__sentinel__"]
-    torch.save({"graph": graph, "note_ids": october["note_ids"], "rater_ids": rater_ids}, oct_dir / "hetero_graph.pt")
-    pd.DataFrame({"rater_id": rater_ids}).to_parquet(oct_dir / "rater_id_map.parquet", index=False)
+    torch.save({"graph": graph, "note_ids": october["note_ids"], "rater_ids": rater_ids}, oct_dir / "hetero_graph.remapping.pt")
+    pd.DataFrame({"rater_id": rater_ids}).to_parquet(oct_dir / "rater_id_map.remapping.parquet", index=False)
     fraction = n_known / n_edges if n_edges else None
-    report = {"july_august_rater_fraction": fraction, "n_edges": n_edges, "n_known_rater_edges": n_known, "n_july_august_raters": len(ja_ids), "sentinel": sentinel}
-    write_json(results_root() / "2026-10-01" / "rater_coverage.json", report)
+    report = {
+        "july_august_rater_fraction": fraction,
+        "n_edges": n_edges,
+        "n_known_rater_edges": n_known,
+        "n_july_august_raters": len(ja_ids),
+        "sentinel": sentinel,
+        "remap_status": "pending",
+    }
+    write_json(marker, report)
     print(f"october july-august rater fraction {fraction}", flush=True)
-    return report
+    return _finish_october_remap(oct_dir, marker, report)
 
 
 def score_october() -> None:
@@ -811,6 +969,8 @@ def main() -> None:
         from community_notes_early_graph_triage.feature_heads import summarize_primary
 
         summarize_primary()
+    elif command == "strata":
+        print(f"updated {fill_saved_score_bins()}", flush=True)
     else:
         raise SystemExit(f"unknown command {command}")
 

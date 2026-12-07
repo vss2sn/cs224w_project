@@ -225,9 +225,17 @@ def write_rank1_metrics(
             "An unrated note sits at intercept 0. The mean baseline scores that note as -1. "
             + SCORER_STATUS
         ),
-        "holdout": evaluate_scores(y_positive, y_labeled, scores, hours, tie_break=tie_break),
+        "holdout": evaluate_scores(
+            y_positive, y_labeled, scores, hours, tie_break=tie_break, note_ids=holdout["note_id"].to_numpy()
+        ),
         "holdout_by_rating_count": evaluate_by_stratum(
-            y_positive, y_labeled, scores, hours, strata, tie_break=tie_break
+            y_positive,
+            y_labeled,
+            scores,
+            hours,
+            strata,
+            tie_break=tie_break,
+            note_ids=holdout["note_id"].to_numpy(),
         ),
         "fit_check": {
             "rmse_held_out": rmse(held_out, fit),

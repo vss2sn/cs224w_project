@@ -12,8 +12,9 @@ from pathlib import Path
 
 import pandas as pd
 
+from community_notes_early_graph_triage.build_windows import usable_status
 from community_notes_early_graph_triage.config import HOUR_MS, data_root, results_root
-from community_notes_early_graph_triage.labels import check_status_rows, load_status
+from community_notes_early_graph_triage.labels import load_status
 from community_notes_early_graph_triage.metrics import write_json
 from community_notes_early_graph_triage.stream_ratings import stream_ratings
 
@@ -24,9 +25,7 @@ RATINGS_URL = (
 
 
 def window_48h(status_zip: Path) -> pd.DataFrame:
-    frame = load_status(status_zip)
-    vocab = check_status_rows(frame)
-    write_json(results_root() / "status_vocab.json", vocab)
+    frame = usable_status(load_status(status_zip))
     start = pd.Timestamp("2026-01-01", tz="UTC")
     end = pd.Timestamp("2026-11-01", tz="UTC")
     chosen = frame.loc[(frame["created"] >= start) & (frame["created"] < end)].copy()
@@ -49,7 +48,7 @@ def main() -> None:
     notes_path = root / "window_notes_48h.parquet"
     notes.to_parquet(notes_path, index=False)
     print(f"wrote {notes_path} rows {len(notes)}")
-    stream_ratings(
+    report = stream_ratings(
         notes,
         root / "ratings_pre_cutoff_48h.parquet",
         root,
@@ -58,6 +57,8 @@ def main() -> None:
         error_path=results_root() / "clock_errors.parquet",
         ratings_url=RATINGS_URL,
     )
+    write_json(results_root() / "ratings_stream.json", report)
+    print(f"clock gate {report['clock_gate']} rows {report['rows']}", flush=True)
 
 
 if __name__ == "__main__":

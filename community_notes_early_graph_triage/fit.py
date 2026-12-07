@@ -3,7 +3,8 @@
 The 4,000,000-edge mini-batch switch is not used. A disposable model takes one
 forward, loss, backward, and optimizer step on the fit graph. If that step
 fits, later runs use the full graph and count optimizer steps. If it does not,
-one neighborhood-batch size is chosen before any real seed.
+one neighborhood-batch size is chosen before any real seed. A batch trial still
+binds the full training view, so hop 2 reads the same rater layer 2 as the fit.
 """
 
 from __future__ import annotations
@@ -23,10 +24,13 @@ from community_notes_early_graph_triage.metrics import (
     SCORER_STATUS,
     align_scores,
     code_provenance,
+    evaluate_by_stratum,
     evaluate_scores,
     outcome_targets,
+    rating_count_bin,
     write_json,
 )
+from community_notes_early_graph_triage.relational import bind_training_graph
 from community_notes_early_graph_triage.train import _mean_bce, _view_for_notes, loss_tensors, set_seed
 
 
@@ -59,13 +63,20 @@ def _prepare(data, pool, note_ids, fit_before_ms: int):
 
 
 def choose_batch_size(model_factory, data, degree_mask, fit_degree, loss_degree, rows, labels, device) -> int | None:
-    """None means the full graph fits. Otherwise a fixed count of loss notes."""
+    """None means the full graph fits. Otherwise a fixed count of loss notes.
+
+    The loss batch is a subset of loss notes. Hop 2 still binds the full
+    training view, matching ``fit_steps``.
+    """
+    full_view = _view_for_notes(data, degree_mask, fit_degree, loss_degree)
+
     def once(batch: int | None) -> bool:
         model = model_factory().to(device)
         optimizer = torch.optim.Adam(model.parameters(), lr=ADAM_LR)
         try:
+            bind_training_graph(model, full_view)
             if batch is None:
-                view = _view_for_notes(data, degree_mask, fit_degree, loss_degree).to(device)
+                view = full_view.to(device)
                 chosen = rows.to(device)
             else:
                 chosen_rows = rows[:batch]
@@ -138,9 +149,16 @@ def fit_steps(
         eval_label_of[eval_rows] = eval_labels.to(device)
     else:
         eval_label_of = None
+    # The batch path keeps each chosen note's own edges. That is the one-hop
+    # neighborhood. Hop 2 reads rater layer 2 from this full training view, so
+    # a note mini-batch does not have to expand to the raters' other notes.
+    train_view = _view_for_notes(data, degree_mask, fit_degree, loss_degree)
     full_view = None
     if batch_size is None:
-        full_view = _view_for_notes(data, degree_mask, fit_degree, loss_degree).to(device)
+        full_view = train_view.to(device)
+        bind_training_graph(model, full_view)
+    else:
+        bind_training_graph(model, train_view)
     generator = torch.Generator()
     generator.manual_seed(seed)
     dev_loss = []
@@ -199,6 +217,7 @@ def fit_steps(
         "fit_degree": fit_degree,
         "loss_degree": loss_degree,
         "device": device,
+        "train_before_ms": int(fit_before_ms),
     }
 
 
@@ -207,14 +226,32 @@ def score_holdout(fitted: dict, holdout_ms: int, out_json: Path) -> dict:
     device = fitted["device"]
     model = fitted["model"]
     model.eval()
+    train_before = int(fitted.get("train_before_ms", holdout_ms))
+    train_mask = data["note"].created_ms < train_before
+    if int(train_mask.sum()) > 0:
+        train_view = _view_for_notes(data, train_mask, fitted["fit_degree"], fitted["loss_degree"])
+        bind_training_graph(model, train_view)
     holdout_mask = data["note"].created_ms >= holdout_ms
     view = _view_for_notes(data, holdout_mask, fitted["fit_degree"], fitted["loss_degree"]).to(device)
     with torch.no_grad():
         probabilities = model(view).detach().cpu().numpy()
     pool = fitted["pool"]
     holdout = pool.loc[pool["split"] == "holdout"].reset_index(drop=True)
-    scores = align_scores(np.array(fitted["note_ids"]), probabilities, holdout["note_id"].to_numpy())
+    holdout_ids = holdout["note_id"].astype(str).to_numpy()
+    scores = align_scores(np.array(fitted["note_ids"]), probabilities, holdout_ids)
     y_positive, y_labeled, hours = outcome_targets(holdout)
+    graph_index = {str(note_id): i for i, note_id in enumerate(fitted["note_ids"])}
+    early_count = data["note"].x.detach().cpu().numpy()[:, 0]
+    strata = rating_count_bin(np.array([early_count[graph_index[note_id]] for note_id in holdout_ids]))
+    inner = model
+    while hasattr(inner, "inner"):
+        inner = inner.inner
+    run = {"frozen_steps": fitted["steps"], "batch_size": fitted["batch_size"]}
+    if hasattr(inner, "hops"):
+        run["hops"] = int(inner.hops)
+    embedding = getattr(inner, "rater", None)
+    if embedding is not None:
+        run["width"] = int(embedding.embedding_dim)
     report = {
         "interpretation": SCORER_STATUS,
         "seed": fitted["seed"],
@@ -223,10 +260,11 @@ def score_holdout(fitted: dict, holdout_ms: int, out_json: Path) -> dict:
         "wall_seconds": fitted["wall_seconds"],
         "peak_rss_kb": fitted["peak_rss_kb"],
         "peak_gpu_bytes": fitted["peak_gpu_bytes"],
-        "holdout": evaluate_scores(
-            y_positive, y_labeled, scores, hours, note_ids=holdout["note_id"].to_numpy()
+        "holdout": evaluate_scores(y_positive, y_labeled, scores, hours, note_ids=holdout_ids),
+        "holdout_by_rating_count": evaluate_by_stratum(
+            y_positive, y_labeled, scores, hours, strata, note_ids=holdout_ids
         ),
-        "provenance": {**code_provenance(), "seed": int(fitted["seed"])},
+        "provenance": {**code_provenance(include_run=True, **run), "seed": int(fitted["seed"])},
     }
     out_json.parent.mkdir(parents=True, exist_ok=True)
     write_json(out_json, report)

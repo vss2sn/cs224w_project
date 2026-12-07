@@ -51,14 +51,25 @@ def _load_npz(path) -> dict:
 
 
 def _rater_of(n_raters: int, rater_graph: np.ndarray, map_to_factor: np.ndarray | None = None) -> np.ndarray:
+    """Compact factor-row for each rater node. Missing fitting rows stay -1.
+
+    ``map_to_factor`` may name a July rater index above ``rater_graph.max()``.
+    That rater is absent from the fitting edges, so the lookup stays -1.
+    """
     if map_to_factor is None:
         out = np.full(n_raters, -1, dtype=np.int64)
-        out[rater_graph] = np.arange(len(rater_graph))
+        if len(rater_graph):
+            out[rater_graph] = np.arange(len(rater_graph))
         return out
-    compact = np.full(int(rater_graph.max()) + 1, -1, dtype=np.int64)
+    if len(rater_graph) == 0:
+        return np.full(len(map_to_factor), -1, dtype=np.int64)
+    known = map_to_factor >= 0
+    hi = int(rater_graph.max()) + 1
+    if bool(known.any()):
+        hi = max(hi, int(map_to_factor[known].max()) + 1)
+    compact = np.full(hi, -1, dtype=np.int64)
     compact[rater_graph] = np.arange(len(rater_graph))
     out = np.full(len(map_to_factor), -1, dtype=np.int64)
-    known = map_to_factor >= 0
     out[known] = compact[map_to_factor[known]]
     return out
 

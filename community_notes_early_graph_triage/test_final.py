@@ -351,3 +351,316 @@ def test_held_out_note_layer_tracks_the_training_relation():
     first = model.note_layers(_contract_graph("helpful"), *model.frozen_raters(_contract_graph("helpful")))[1]
     second = model.note_layers(_contract_graph("somewhat_helpful"), *model.frozen_raters(_contract_graph("somewhat_helpful")))[1]
     assert not torch.allclose(first[1], second[1])
+
+
+def _pass_through(model) -> None:
+    """Make the head copy the first embedding coordinate, so a message change stays visible."""
+    width = model.rater.embedding_dim
+    with torch.no_grad():
+        first, _relu, second = model.mlp
+        first.weight.copy_(torch.eye(width))
+        first.bias.zero_()
+        second.weight.zero_()
+        second.weight[0, 0] = 1
+        second.bias.zero_()
+
+
+def _one_rater_graph(n_notes: int, edges: list[tuple[str, int]]) -> HeteroData:
+    data = HeteroData()
+    data["rater"].num_nodes = 1
+    data["note"].num_nodes = n_notes
+    data["rater"].fit_degree = torch.tensor([1.0])
+    data["rater"].loss_degree = torch.tensor([1.0])
+    degree = torch.zeros(n_notes)
+    buckets = {name: [] for name in ("helpful", "somewhat_helpful", "not_helpful")}
+    for relation, note in edges:
+        buckets[relation].append(note)
+        degree[note] += 1
+    data["note"].degree = degree
+    data["note"].x = torch.zeros(n_notes, 2)
+    for relation, notes in buckets.items():
+        if notes:
+            src = torch.zeros(len(notes), dtype=torch.long)
+            dst = torch.tensor(notes, dtype=torch.long)
+            forward = torch.stack([src, dst])
+            backward = torch.stack([dst, src])
+        else:
+            forward = torch.zeros(2, 0, dtype=torch.long)
+            backward = torch.zeros(2, 0, dtype=torch.long)
+        data["rater", relation, "note"].edge_index = forward
+        data["note", f"rev_{relation}", "rater"].edge_index = backward
+    return data
+
+
+def test_hop2_loss_reaches_rater_embeddings_through_layer_2():
+    from community_notes_early_graph_triage.relational import RelationalEncoder
+
+    model = RelationalEncoder(1, width=4, hops=2, n_features=0)
+    _pass_through(model)
+    with torch.no_grad():
+        model.beta.copy_(torch.tensor([0.0, 1.0]))
+        model.alpha_raw.copy_(torch.tensor([1.0, 0.5, -0.5]))
+        model.rater.weight.fill_(0.2)
+    graph = _one_rater_graph(1, [("helpful", 0)])
+    target = torch.ones(1)
+    loss = torch.nn.functional.binary_cross_entropy(model(graph).clamp(1e-6, 1 - 1e-6), target)
+    loss.backward()
+    assert model.rater.weight.grad is not None
+    assert float(model.rater.weight.grad.abs().sum()) > 0
+
+
+def test_hop2_score_does_not_use_other_holdout_notes():
+    from community_notes_early_graph_triage.relational import RelationalEncoder
+
+    model = RelationalEncoder(1, width=4, hops=2, n_features=0)
+    model.eval()
+    _pass_through(model)
+    with torch.no_grad():
+        model.beta.copy_(torch.tensor([0.0, 1.0]))
+        model.alpha_raw.copy_(torch.tensor([1.0, 0.0, 1.0]))
+        model.rater.weight.fill_(0.2)
+    train = _one_rater_graph(1, [("helpful", 0)])
+    both = _one_rater_graph(2, [("helpful", 0), ("not_helpful", 1)])
+    alone = _one_rater_graph(2, [("not_helpful", 1)])
+    model.bind_training_graph(train)
+    with torch.no_grad():
+        together = model(both)
+        single = model(alone)
+    assert torch.allclose(together[1], single[1])
+
+
+def test_hop2_bound_graph_keeps_training_notes_outside_the_batch():
+    from community_notes_early_graph_triage.relational import RelationalEncoder
+
+    model = RelationalEncoder(1, width=4, hops=2, n_features=0)
+    model.eval()
+    _pass_through(model)
+    with torch.no_grad():
+        model.beta.copy_(torch.tensor([0.0, 1.0]))
+        model.alpha_raw.copy_(torch.tensor([1.0, 0.0, 1.0]))
+        model.rater.weight.fill_(0.2)
+    full = _one_rater_graph(2, [("helpful", 0), ("not_helpful", 1)])
+    batch = _one_rater_graph(2, [("not_helpful", 1)])
+    model.bind_training_graph(full)
+    with torch.no_grad():
+        from_training_graph = model(batch)
+    model.bind_training_graph(batch)
+    with torch.no_grad():
+        from_batch_only = model(batch)
+    assert not torch.allclose(from_training_graph[1], from_batch_only[1])
+
+
+def test_rankk_reverts_an_epoch_that_raises_the_objective(monkeypatch):
+    from community_notes_early_graph_triage import rankk
+
+    frame = pd.DataFrame(
+        {
+            "rater_id": ["u", "u", "v", "v"],
+            "note_id": ["a", "b", "a", "b"],
+            "helpfulness": ["HELPFUL", "NOT_HELPFUL", "NOT_HELPFUL", "HELPFUL"],
+        }
+    )
+    one = rankk.fit_factors(frame, n_factors=1, seed=0, max_epochs=1, stop=False)
+    produced = iter((5.0, 6.0))
+    monkeypatch.setattr(rankk, "objective", lambda *args, **kwargs: next(produced))
+    reverted = rankk.fit_factors(frame, n_factors=1, seed=0, max_epochs=4, stop=True)
+    assert reverted["epochs"] == 1
+    assert reverted["objective"] == 5.0
+    assert reverted["objective_history"] == [5.0]
+    np.testing.assert_allclose(reverted["i_u"], one["i_u"])
+    np.testing.assert_allclose(reverted["f_u"], one["f_u"])
+
+
+def test_rater_lookup_accepts_a_july_index_above_the_fitted_maximum():
+    from community_notes_early_graph_triage.feature_heads import _rater_of
+
+    out = _rater_of(6, np.array([0, 2]), np.array([5, 2, -1]))
+    assert out.tolist() == [-1, 1, -1]
+
+
+def test_stratum_metrics_use_the_same_note_id_draws():
+    from community_notes_early_graph_triage.metrics import evaluate_by_stratum
+
+    y = np.array([1, 0, 1, 0], dtype=np.int8)
+    scores = np.array([1.0, 1.0, 0.0, 0.0])
+    hours = np.zeros(4)
+    strata = np.array(["1", "1", "1", "1"])
+    note_ids = np.array(["a", "b", "c", "d"])
+    binned = evaluate_by_stratum(y, y, scores, hours, strata, fractions=(0.5,), note_ids=note_ids)
+    direct = evaluate_scores(y, y, scores, hours, fractions=(0.5,), note_ids=note_ids)
+    assert binned["1"]["at_frac"]["0.50"]["ndcg"] == direct["at_frac"]["0.50"]["ndcg"]
+
+
+def test_october_remap_finishes_a_pending_swap(tmp_path):
+    from community_notes_early_graph_triage.run_queue import _finish_october_remap, _october_remap_decision
+
+    assert _october_remap_decision({"remap_status": "pending"}, False) == "finish"
+    assert _october_remap_decision({"july_august_rater_fraction": 0.8}, True) == "done"
+    assert _october_remap_decision(None, False) == "build"
+    oct = tmp_path / "cutoff_12"
+    oct.mkdir()
+    (oct / "hetero_graph.remapping.pt").write_bytes(b"graph")
+    pd.DataFrame({"rater_id": ["a", "__sentinel__"]}).to_parquet(oct / "rater_id_map.remapping.parquet")
+    marker = tmp_path / "rater_coverage.json"
+    done = _finish_october_remap(oct, marker, {"july_august_rater_fraction": 0.8, "remap_status": "pending"})
+    assert done["remap_status"] == "complete"
+    assert (oct / "hetero_graph.pt").read_bytes() == b"graph"
+    assert not (oct / "hetero_graph.remapping.pt").exists()
+    assert pd.read_parquet(oct / "rater_id_map.parquet")["rater_id"].tolist()[-1] == "__sentinel__"
+    partial = tmp_path / "partial"
+    partial.mkdir()
+    (partial / "hetero_graph.pt").write_bytes(b"kept")
+    pd.DataFrame({"rater_id": ["b", "__sentinel__"]}).to_parquet(partial / "rater_id_map.remapping.parquet")
+    resumed = _finish_october_remap(partial, tmp_path / "partial.json", {"remap_status": "pending"})
+    assert resumed["remap_status"] == "complete"
+    assert (partial / "hetero_graph.pt").read_bytes() == b"kept"
+    assert pd.read_parquet(partial / "rater_id_map.parquet")["rater_id"].tolist()[0] == "b"
+
+
+def _with_edge_times(data: HeteroData) -> HeteroData:
+    data["note"].created_ms = torch.zeros(data["note"].num_nodes, dtype=torch.long)
+    for store in data.edge_stores:
+        store.rating_ms = torch.zeros(store.edge_index.shape[1], dtype=torch.long)
+    return data
+
+
+def test_batch_probe_binds_the_full_training_graph(monkeypatch):
+    from community_notes_early_graph_triage import fit as fit_module
+    from community_notes_early_graph_triage.relational import RelationalEncoder
+
+    seen = []
+    real_bind = fit_module.bind_training_graph
+
+    def spy(model, graph):
+        seen.append(int(graph["note"].num_nodes))
+        real_bind(model, graph)
+
+    monkeypatch.setattr(fit_module, "bind_training_graph", spy)
+    calls = {"n": 0}
+    real_forward = RelationalEncoder.forward
+
+    def forward(self, data):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("CUDA out of memory")
+        return real_forward(self, data)
+
+    monkeypatch.setattr(RelationalEncoder, "forward", forward)
+    graph = _with_edge_times(_one_rater_graph(4, [("helpful", 0), ("not_helpful", 1)]))
+    size = fit_module.choose_batch_size(
+        lambda: RelationalEncoder(1, width=4, hops=2, n_features=2),
+        graph,
+        torch.ones(4, dtype=torch.bool),
+        torch.tensor([2.0]),
+        torch.tensor([2.0]),
+        torch.tensor([0, 1]),
+        torch.tensor([1.0, 0.0]),
+        torch.device("cpu"),
+    )
+    assert size == 2
+    assert seen == [4, 4]
+
+
+def test_archive_window_drops_inconsistent_status(tmp_path, monkeypatch):
+    from community_notes_early_graph_triage import archive
+    from community_notes_early_graph_triage import build_windows
+
+    created = pd.Timestamp("2026-07-02", tz="UTC")
+    frame = pd.DataFrame(
+        {
+            "noteId": ["ok", "bad"],
+            "createdAtMillis": [int(created.value // 10**6), int(created.value // 10**6)],
+            "created": [created, created],
+            "currentStatus": ["NEEDS_MORE_RATINGS", "CURRENTLY_RATED_HELPFUL"],
+            "timestampMillisOfFirstNonNMRStatus": [pd.NA, pd.NA],
+        }
+    )
+    monkeypatch.setattr(archive, "load_status", lambda path: frame)
+    monkeypatch.setattr(build_windows, "results_root", lambda: tmp_path)
+    notes = archive.window_48h(tmp_path / "unused.zip")
+    assert notes["note_id"].tolist() == ["ok"]
+    assert pd.read_parquet(tmp_path / "status_inconsistent.parquet")["noteId"].tolist() == ["bad"]
+
+
+def test_archive_writes_the_clock_gate_report(tmp_path, monkeypatch):
+    import json
+
+    from community_notes_early_graph_triage import archive
+
+    status = tmp_path / "communitynotes" / "2026-12-05"
+    status.mkdir(parents=True)
+    (status / "noteStatusHistory-00000.zip").write_bytes(b"zip")
+    monkeypatch.setattr(archive, "data_root", lambda: tmp_path)
+    monkeypatch.setattr(archive, "results_root", lambda: tmp_path / "results")
+    monkeypatch.setattr(
+        archive,
+        "window_48h",
+        lambda path: pd.DataFrame({"note_id": ["a"], "created_ms": [1], "cutoff_ms": [2]}),
+    )
+    monkeypatch.setattr(
+        archive,
+        "stream_ratings",
+        lambda *args, **kwargs: {
+            "clock_gate": "proceed",
+            "rows": 3,
+            "strictly_later": 3,
+            "equal": 0,
+            "earlier": 0,
+            "invalid": 0,
+        },
+    )
+    archive.main()
+    report = json.loads((tmp_path / "results" / "ratings_stream.json").read_text())
+    assert report["clock_gate"] == "proceed"
+    assert report["invalid"] == 0
+
+
+def test_provenance_records_the_run_and_the_status_hash(tmp_path, monkeypatch):
+    import json
+
+    from community_notes_early_graph_triage import config
+    from community_notes_early_graph_triage.metrics import code_provenance
+
+    (tmp_path / "snapshot.json").write_text(json.dumps({"sha256": "abc"}))
+    (tmp_path / "shards.json").write_text('{"shards": []}\n')
+    monkeypatch.setattr(config, "results_root", lambda: tmp_path)
+    payload = code_provenance(include_run=True, frozen_steps=780, hops=1, width=16, batch_size=None)
+    assert payload["encoder_steps"] == 40
+    assert payload["run"]["frozen_steps"] == 780
+    assert payload["run"]["batch_size"] is None
+    assert payload["inputs"]["status_sha256"] == "abc"
+    assert len(payload["inputs"]["shards_manifest_sha256"]) == 64
+
+
+def test_saved_scores_gain_rating_count_bins_without_a_refit(tmp_path, monkeypatch):
+    import json
+
+    from community_notes_early_graph_triage.run_queue import fill_saved_score_bins
+
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    graph = _one_rater_graph(2, [("helpful", 0)])
+    graph["note"].x = torch.tensor([[0.0, 0.0], [3.0, 1.0]])
+    torch.save({"graph": graph, "note_ids": ["a", "b"]}, data_dir / "hetero_graph.pt")
+    pd.DataFrame(
+        {
+            "note_id": ["a", "b"],
+            "split": ["holdout", "holdout"],
+            "outcome": ["positive", "negative"],
+            "hours_to_resolution": [1.0, np.nan],
+        }
+    ).to_parquet(data_dir / "pool.parquet")
+    out = tmp_path / "results" / "2026-07-01" / "cutoff_12" / "count"
+    out.mkdir(parents=True)
+    pd.DataFrame({"note_id": ["a", "b"], "score": [1.0, 0.0]}).to_parquet(out / "scores.parquet")
+    metrics = out / "metrics.json"
+    metrics.write_text(json.dumps({"at_frac": {"0.01": {"recall": 0.25}}, "n_pool": 2}))
+    monkeypatch.setattr(
+        "community_notes_early_graph_triage.run_queue._data",
+        lambda window, cutoff: data_dir,
+    )
+    assert fill_saved_score_bins(tmp_path / "results") == 1
+    saved = json.loads(metrics.read_text())
+    assert saved["at_frac"]["0.01"]["recall"] == 0.25
+    assert set(saved["by_rating_count"]) == {"0", "2-4"}
+    assert fill_saved_score_bins(tmp_path / "results") == 0
