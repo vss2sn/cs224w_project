@@ -13,6 +13,7 @@ import torch
 from torch import nn
 
 from community_notes_early_graph_triage.config import ENCODER_HOPS, ENCODER_WIDTH, RELATIONS
+from community_notes_early_graph_triage.models.conv import RelationConv
 
 
 class TypedEncoder(nn.Module):
@@ -24,6 +25,7 @@ class TypedEncoder(nn.Module):
         if self.age_hours is not None:
             n_features += 1
         self.rater = nn.Embedding(n_raters, width)
+        self.conv = RelationConv()
         self.alpha = nn.Parameter(torch.empty(len(RELATIONS)))
         # One scale on the aggregated rater vectors. The layer-0 term in the
         # proposal is a free note id, and this model has none, so that term is
@@ -61,22 +63,19 @@ class TypedEncoder(nn.Module):
         loss_degree = data["rater"].loss_degree
         note_degree = data["note"].degree
         width = self.rater.embedding_dim
-        aggregated = torch.zeros(features.shape[0], width, device=features.device, dtype=features.dtype)
+        n_notes = features.shape[0]
+        aggregated = torch.zeros(n_notes, width, device=features.device, dtype=features.dtype)
         for index, relation in enumerate(RELATIONS):
-            edge_index = data["rater", relation, "note"].edge_index
-            if edge_index.numel() == 0:
-                continue
-            rater_idx = edge_index[0]
-            note_idx = edge_index[1]
-            d_u = fit_degree[rater_idx]
-            d_n = note_degree[note_idx]
-            trained = loss_degree[rater_idx]
-            keep = (d_u > 0) & (d_n > 0) & (trained > 0)
-            if not bool(keep.any()):
-                continue
-            coef = self.alpha[index] / torch.sqrt(d_u[keep] * d_n[keep])
-            messages = coef.unsqueeze(-1) * self.rater(rater_idx[keep])
-            aggregated.index_add_(0, note_idx[keep], messages)
+            aggregated = aggregated + self.conv(
+                self.rater.weight,
+                data["rater", relation, "note"].edge_index,
+                self.alpha[index],
+                fit_degree,
+                loss_degree,
+                note_degree,
+                n_notes,
+                True,
+            )
         embedding = self.beta * aggregated
         if self.mlp[0].in_features == embedding.shape[1]:
             hidden = embedding

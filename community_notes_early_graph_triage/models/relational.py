@@ -15,6 +15,7 @@ import torch
 from torch import nn
 
 from community_notes_early_graph_triage.config import RELATIONS
+from community_notes_early_graph_triage.models.conv import RelationConv
 
 
 def _on_device(tensor: torch.Tensor, device: torch.device, dtype: torch.dtype | None = None) -> torch.Tensor:
@@ -39,34 +40,6 @@ def bind_training_graph(model, graph) -> None:
         hook(graph)
 
 
-def _messages(edge_index, source, scale, fit_degree, loss_degree, note_degree, n_dest, dest_is_note: bool):
-    if edge_index.numel() == 0:
-        return torch.zeros(n_dest, source.shape[1], device=source.device, dtype=source.dtype)
-    src = edge_index[0]
-    dst = edge_index[1]
-    if dest_is_note:
-        d_u = fit_degree[src]
-        d_n = note_degree[dst]
-        trained = loss_degree[src]
-        keep = (d_u > 0) & (d_n > 0) & (trained > 0)
-        coef = scale / torch.sqrt(d_u[keep] * d_n[keep])
-        payload = coef.unsqueeze(-1) * source[src[keep]]
-        out = torch.zeros(n_dest, source.shape[1], device=source.device, dtype=source.dtype)
-        if bool(keep.any()):
-            out.index_add_(0, dst[keep], payload)
-        return out
-    d_n = note_degree[src]
-    d_u = fit_degree[dst]
-    trained = loss_degree[dst]
-    keep = (d_u > 0) & (d_n > 0) & (trained > 0)
-    coef = scale / torch.sqrt(d_u[keep] * d_n[keep])
-    payload = coef.unsqueeze(-1) * source[src[keep]]
-    out = torch.zeros(n_dest, source.shape[1], device=source.device, dtype=source.dtype)
-    if bool(keep.any()):
-        out.index_add_(0, dst[keep], payload)
-    return out
-
-
 class RelationalEncoder(nn.Module):
     def __init__(
         self,
@@ -84,6 +57,7 @@ class RelationalEncoder(nn.Module):
         self.positive_alpha = positive_alpha
         self.shared_positive_alpha = shared_positive_alpha
         self.rater = nn.Embedding(n_raters, width)
+        self.conv = RelationConv()
         n_alpha = 1 if shared_positive_alpha else len(RELATIONS)
         self.alpha_raw = nn.Parameter(torch.empty(n_alpha))
         self.beta = nn.Parameter(torch.empty(hops))
@@ -144,11 +118,11 @@ class RelationalEncoder(nn.Module):
         n1 = torch.zeros(n_notes, r0.shape[1], device=device, dtype=r0.dtype)
         for index, relation in enumerate(RELATIONS):
             edge_index = data["rater", relation, "note"].edge_index.to(device)
-            n1 = n1 + _messages(edge_index, r0, self.alpha()[index], fit_degree, loss_degree, note_degree, n_notes, True)
+            n1 = n1 + self.conv(r0, edge_index, self.alpha()[index], fit_degree, loss_degree, note_degree, n_notes, True)
         r2 = torch.zeros_like(r0)
         for index, relation in enumerate(RELATIONS):
             edge_index = data["note", f"rev_{relation}", "rater"].edge_index.to(device)
-            r2 = r2 + _messages(edge_index, n1, self.alpha()[index], fit_degree, loss_degree, note_degree, r0.shape[0], False)
+            r2 = r2 + self.conv(n1, edge_index, self.alpha()[index], fit_degree, loss_degree, note_degree, r0.shape[0], False)
         if detach:
             r2 = r2.detach()
         return r0, r2
@@ -163,9 +137,9 @@ class RelationalEncoder(nn.Module):
         n3 = torch.zeros_like(n1)
         for index, relation in enumerate(RELATIONS):
             edge_index = data["rater", relation, "note"].edge_index
-            n1 = n1 + _messages(edge_index, r0, self.alpha()[index], fit_degree, loss_degree, note_degree, n_notes, True)
+            n1 = n1 + self.conv(r0, edge_index, self.alpha()[index], fit_degree, loss_degree, note_degree, n_notes, True)
             if self.hops == 2:
-                n3 = n3 + _messages(edge_index, r2, self.alpha()[index], fit_degree, loss_degree, note_degree, n_notes, True)
+                n3 = n3 + self.conv(r2, edge_index, self.alpha()[index], fit_degree, loss_degree, note_degree, n_notes, True)
         return n1, n3
 
     def forward(self, data) -> torch.Tensor:
