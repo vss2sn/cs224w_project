@@ -1,5 +1,9 @@
 # Summary of results
 
+TL;DR: At 12 hours, every graph run put more notes that were Helpful in the December snapshot near the front of the September queue than newest-first. A promoted note would reach Helpful sooner than under newest-first as long as:
+- Raters follow the reordered queue and cast enough of the same votes earlier, without changing how they rate the note.
+- An earlier scorer update can use those votes and still make the same Helpful decision. Testing whether reordering actually speeds up resolution would require a live experiment on X.
+
 At 12 hours after a note is written, many notes are still waiting in Needs More Ratings. The project ranks that waiting list to put more notes that will be `CURRENTLY_RATED_HELPFUL` in the snapshot near the top than newest-first does. Publishing a note to readers stays with X's scorer. The labels below come from the public Community Notes snapshot of 5 December 2026. September is the main test: notes created in July and August are used to fit the model, and notes created in September are scored. That queue has 102,229 notes still waiting at 12 hours, of which 3,305 later have snapshot status Helpful.
 
 The graph model gives each rater a learned vector from the other notes they have rated, then scores a waiting note from the raters who have already arrived, together with the early rating count and the early average. It is compared with newest-first, which is the order X shows on the waiting list, with the early rating count, with the early average, and with the one-factor and two-factor intercepts in the same family as X's publication score. The graph model is trained five times. The ranges below are those five runs. The JSON files under `report/results/` are the source for the full-list counts and for the count, average, and newest-first bins. The graph and factor bins are in the seed JSON under `project/final/results/2026-07-01/cutoff_12/`.
