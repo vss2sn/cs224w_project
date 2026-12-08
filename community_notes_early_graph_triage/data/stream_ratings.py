@@ -13,7 +13,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import sys
 import zipfile
 from pathlib import Path
 
@@ -24,12 +23,9 @@ import pyarrow.csv as pacsv
 import pyarrow.parquet as pq
 import requests
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
 from community_notes_early_graph_triage.config import (
     CLOCK_COL,
     CLOCK_GATE_MIN,
-    DATA_DIR,
     HELPFULNESS_COL,
     HELPFULNESS_CODE,
     NOTE_ID_COL,
@@ -403,18 +399,6 @@ def main() -> None:
     from community_notes_early_graph_triage.config import refuse_legacy_write
 
     refuse_legacy_write()
-    from community_notes_early_graph_triage.metrics import write_json
-    from community_notes_early_graph_triage.config import MILESTONE_DIR
-
-    window_path = DATA_DIR / "window_notes.parquet"
-    if not window_path.exists():
-        raise SystemExit(f"missing {window_path}")
-    window = pd.read_parquet(window_path)
-    window["note_id"] = window["note_id"].astype(str)
-    out_path = DATA_DIR / "ratings_pre_cutoff_12h.parquet"
-    report = stream_ratings(window[["note_id", "created_ms", "cutoff_ms"]], out_path, DATA_DIR)
-    write_json(MILESTONE_DIR / "ratings_stream.json", report)
-    print(f"wrote {out_path} rows {report['rows']} gate {report['clock_gate']}")
 
 
 if __name__ == "__main__":

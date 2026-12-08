@@ -15,9 +15,9 @@ import pandas as pd
 import torch
 
 from community_notes_early_graph_triage.config import data_root, results_root
-from community_notes_early_graph_triage.factors import align_factors, camp_labels, coverage_values
+from community_notes_early_graph_triage.models.factors import align_factors, camp_labels, coverage_values
 from community_notes_early_graph_triage.metrics import SCORER_STATUS, outcome_targets, tie_capture, write_json
-from community_notes_early_graph_triage.run_queue import _edges, _holdout_frame, _ms
+from community_notes_early_graph_triage.study.run_queue import _edges, _holdout_frame, _ms
 
 
 def _per_note(note_index: np.ndarray, raters: np.ndarray, values: np.ndarray, n_notes: int):

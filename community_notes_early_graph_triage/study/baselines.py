@@ -14,10 +14,6 @@ def newest_first_scores(created_ms: np.ndarray) -> np.ndarray:
     return np.asarray(created_ms, dtype=np.float64)
 
 
-def random_scores(n: int, seed: int = 0) -> np.ndarray:
-    return np.random.default_rng(seed).random(int(n))
-
-
 def rating_count_scores(counts: np.ndarray) -> np.ndarray:
     return np.asarray(counts, dtype=np.float64)
 

@@ -1,4 +1,4 @@
-"""Rank-k alternating least squares.
+"""Rank-1, rank-2, and rank-3 fits for the December queue.
 
 The objective is half the residual sum of squares, plus (lambda_i / 2) on
 intercepts and (lambda_f / 2) on every factor entry. Rank 1 uses the same
@@ -15,8 +15,8 @@ import numpy as np
 import pandas as pd
 
 from community_notes_early_graph_triage.config import LAMBDA_F, LAMBDA_I
-from community_notes_early_graph_triage.early_features import coded_helpfulness
-from community_notes_early_graph_triage.matrix_factorization import _grouped_update
+from community_notes_early_graph_triage.study.early_features import coded_helpfulness
+from community_notes_early_graph_triage.models.matrix_factorization import _grouped_update
 
 
 def objective(values, mu, i_u, i_n, f_u, f_n, u, n) -> float:

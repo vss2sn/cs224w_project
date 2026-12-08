@@ -35,7 +35,7 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import average_precision_score
 
-from community_notes_early_graph_triage.labels import NEGATIVE, POSITIVE
+from community_notes_early_graph_triage.data.labels import NEGATIVE, POSITIVE
 
 POOL_FRACTIONS = (0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.10)
 

@@ -208,8 +208,8 @@ def signed_raters(json_path: Path, png_path: Path) -> None:
     """Sampled signed rater graph. The figure is not a model input."""
     import networkx as nx
 
-    from community_notes_early_graph_triage.factors import align_factors
-    from community_notes_early_graph_triage.run_queue import _edges, _ms
+    from community_notes_early_graph_triage.models.factors import align_factors
+    from community_notes_early_graph_triage.study.run_queue import _edges, _ms
 
     data_dir = data_root() / "communitynotes" / "2026-12-05" / "2026-07-01" / "cutoff_12"
     blob = torch.load(data_dir / "hetero_graph.pt", weights_only=False)

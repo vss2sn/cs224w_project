@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from community_notes_early_graph_triage.baselines import mean_helpfulness_scores, newest_first_scores, rating_count_scores
+from community_notes_early_graph_triage.study.baselines import mean_helpfulness_scores, newest_first_scores, rating_count_scores
 from community_notes_early_graph_triage.metrics import (
     average_precision,
     evaluate_by_stratum,

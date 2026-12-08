@@ -9,15 +9,10 @@ division. The unknown-rater row is not a trained parameter.
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import torch
 from torch import nn
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-from community_notes_early_graph_triage.config import ENCODER_HOPS, ENCODER_STEPS, ENCODER_WIDTH, MILESTONE_DIR, RELATIONS
+from community_notes_early_graph_triage.config import ENCODER_HOPS, ENCODER_WIDTH, RELATIONS
 
 
 class TypedEncoder(nn.Module):
@@ -95,41 +90,6 @@ def main() -> None:
     from community_notes_early_graph_triage.config import refuse_legacy_write
 
     refuse_legacy_write()
-    import sys
-
-    import pandas as pd
-    import torch as _torch
-
-    from community_notes_early_graph_triage.config import DATA_DIR, SEED
-    from community_notes_early_graph_triage.early_features import aggregate_counts, score_frame
-    from community_notes_early_graph_triage.metrics import rating_count_bin
-    from community_notes_early_graph_triage.train import run_training, set_seed
-
-    use_dev_split = "--dev" in sys.argv
-    step_args = [arg for arg in sys.argv[1:] if arg != "--dev"]
-    steps = int(step_args[0]) if step_args else ENCODER_STEPS
-    report_path = MILESTONE_DIR / "encoder_metrics.json"
-    if use_dev_split:
-        report_path = MILESTONE_DIR / "encoder_dev_metrics.json"
-    elif steps != ENCODER_STEPS:
-        report_path = MILESTONE_DIR / f"encoder_{steps}_metrics.json"
-    set_seed(SEED)
-    blob = _torch.load(DATA_DIR / "hetero_graph.pt", weights_only=False)
-    n_raters = len(blob["rater_ids"])
-    ratings = pd.read_parquet(DATA_DIR / "ratings_pre_cutoff_12h.parquet", columns=["note_id", "helpfulness"])
-    ratings["note_id"] = ratings["note_id"].astype(str)
-    pool = pd.read_parquet(DATA_DIR / "pool_12h.parquet")
-    pool["note_id"] = pool["note_id"].astype(str)
-    holdout = pool.loc[pool["split"] == "holdout"].reset_index(drop=True)
-    strata = rating_count_bin(score_frame(holdout, aggregate_counts(ratings))["early_count"].to_numpy())
-    run_training(
-        TypedEncoder(n_raters),
-        steps=steps,
-        report_path=report_path,
-        pipeline_check=False,
-        strata=strata,
-        use_dev_split=use_dev_split,
-    )
 
 
 if __name__ == "__main__":

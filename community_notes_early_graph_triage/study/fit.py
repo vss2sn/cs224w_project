@@ -1,4 +1,4 @@
-"""August selection and July–August refit.
+"""December selection and refit. ``primary`` and ``run_queue`` call this.
 
 The 4,000,000-edge mini-batch switch is not used. A disposable model takes one
 forward, loss, backward, and optimizer step on the fit graph. If that step
@@ -19,7 +19,7 @@ import torch
 from torch import nn
 
 from community_notes_early_graph_triage.config import ADAM_LR
-from community_notes_early_graph_triage.graph import filter_edges_to_notes, forward_degrees
+from community_notes_early_graph_triage.data.graph import filter_edges_to_notes, forward_degrees
 from community_notes_early_graph_triage.metrics import (
     SCORER_STATUS,
     align_scores,
@@ -30,8 +30,27 @@ from community_notes_early_graph_triage.metrics import (
     rating_count_bin,
     write_json,
 )
-from community_notes_early_graph_triage.relational import bind_training_graph
-from community_notes_early_graph_triage.train import _mean_bce, _view_for_notes, loss_tensors, set_seed
+from community_notes_early_graph_triage.models.relational import bind_training_graph
+from community_notes_early_graph_triage.study.train import _mean_bce, _view_for_notes, loss_tensors, set_seed
+
+
+def best_step(histories: list[list[dict]]) -> tuple[float, int]:
+    """Mean loss across seeds, then the step with the lowest mean.
+
+    An equal mean keeps the earlier step. A step that is missing from a seed,
+    or recorded twice, raises ``SystemExit``.
+    """
+    steps = [item["step"] for item in histories[0]]
+    means = []
+    for step in steps:
+        values = []
+        for history in histories:
+            match = [item["loss"] for item in history if item["step"] == step]
+            if len(match) != 1:
+                raise SystemExit(f"seed histories disagree at step {step}")
+            values.append(match[0])
+        means.append((float(np.mean(values)), step))
+    return min(means)
 
 
 def _device() -> torch.device:

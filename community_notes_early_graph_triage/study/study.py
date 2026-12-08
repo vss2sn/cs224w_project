@@ -6,9 +6,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from community_notes_early_graph_triage.baselines import mean_helpfulness_scores, rating_count_scores
-from community_notes_early_graph_triage.early_features import aggregate_counts, score_frame
-from community_notes_early_graph_triage.matrix_factorization import write_rank1_metrics
+from community_notes_early_graph_triage.study.baselines import mean_helpfulness_scores, rating_count_scores
+from community_notes_early_graph_triage.study.early_features import aggregate_counts, score_frame
 from community_notes_early_graph_triage.metrics import evaluate_scores, note_tie_break, outcome_targets, write_json
 
 
@@ -40,13 +39,6 @@ def score_deterministic(pool: pd.DataFrame, ratings: pd.DataFrame, out_dir: Path
         write_json(destination / "metrics.json", report)
         reports[name] = report
     return reports
-
-
-def score_rank1(ratings: pd.DataFrame, window: pd.DataFrame, pool: pd.DataFrame, out_dir: Path, seeds: range = range(5)) -> None:
-    out_dir = _guard(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    for seed in seeds:
-        write_rank1_metrics(ratings, window, pool, out_dir / f"seed_{seed}.json", seed=seed)
 
 
 def main() -> None:

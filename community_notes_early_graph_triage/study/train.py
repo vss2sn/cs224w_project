@@ -1,4 +1,4 @@
-"""Shared loop for SampleModel and the typed encoder.
+"""Older loop used by ``smoke.py`` and ``test_pipeline.py``.
 
 The backward pass sees only edges of notes in the fit. Degree in that pass is
 the fit degree. Holdout labels are out of the loss, and holdout edges are out
@@ -11,7 +11,6 @@ DEV_START and the dev interval chooses the step.
 from __future__ import annotations
 
 import random
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -19,11 +18,9 @@ import pandas as pd
 import torch
 from torch import nn
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
 from community_notes_early_graph_triage.config import ADAM_LR, DATA_DIR, DEV_START, HOLDOUT_START, RELATIONS, SEED
-from community_notes_early_graph_triage.graph import filter_edges_to_notes, forward_degrees
-from community_notes_early_graph_triage.labels import NEGATIVE, POSITIVE
+from community_notes_early_graph_triage.data.graph import filter_edges_to_notes, forward_degrees
+from community_notes_early_graph_triage.data.labels import NEGATIVE, POSITIVE
 from community_notes_early_graph_triage.metrics import (
     SCORER_STATUS,
     align_scores,
@@ -307,7 +304,7 @@ def run_training(
 
 
 def main() -> None:
-    raise SystemExit("call sample_model.main or encoder.main")
+    raise SystemExit("run_training is called by smoke.py and the pipeline tests")
 
 
 if __name__ == "__main__":

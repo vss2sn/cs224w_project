@@ -10,9 +10,9 @@ from pathlib import Path
 import pandas as pd
 
 from community_notes_early_graph_triage.config import HOUR_MS
-from community_notes_early_graph_triage.graph import rating_millis, write_graph
-from community_notes_early_graph_triage.labels import assign_pool
-from community_notes_early_graph_triage.stream_ratings import dedup_later
+from community_notes_early_graph_triage.data.graph import rating_millis, write_graph
+from community_notes_early_graph_triage.data.labels import assign_pool
+from community_notes_early_graph_triage.data.stream_ratings import dedup_later
 
 
 def ratings_at_cutoff(ratings: pd.DataFrame, notes: pd.DataFrame, cutoff_h: int) -> pd.DataFrame:

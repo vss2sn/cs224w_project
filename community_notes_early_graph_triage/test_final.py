@@ -9,9 +9,9 @@ import pytest
 import torch
 from torch_geometric.data import HeteroData
 
-from community_notes_early_graph_triage.matrix_factorization import hold_out_edges
+from community_notes_early_graph_triage.models.matrix_factorization import hold_out_edges
 from community_notes_early_graph_triage.metrics import draw_tie_keys, evaluate_scores, positives_and_hours_at_k
-from community_notes_early_graph_triage.stream_ratings import clock_gate_decision, dedup_later
+from community_notes_early_graph_triage.data.stream_ratings import clock_gate_decision, dedup_later
 
 
 def test_two_seeds_hold_out_different_edges():
@@ -73,7 +73,7 @@ def test_cutoff_local_dedup_keeps_the_rating_visible_at_that_cutoff():
 
 
 def test_aligned_column_sign_follows_active_raters():
-    from community_notes_early_graph_triage.factors import align_factors
+    from community_notes_early_graph_triage.models.factors import align_factors
 
     raw = np.array([[-2.0], [-1.0], [0.1]])
     counts = np.array([10, 10, 1])
@@ -82,7 +82,7 @@ def test_aligned_column_sign_follows_active_raters():
 
 
 def test_count_inside_a_matched_group_matches_the_random_tie():
-    from community_notes_early_graph_triage.matched import tie_statistics
+    from community_notes_early_graph_triage.report.matched import tie_statistics
 
     y = np.array([1, 1, 0, 0, 0, 0, 0, 0, 0, 0])
     stats = tie_statistics(y)
@@ -92,7 +92,7 @@ def test_count_inside_a_matched_group_matches_the_random_tie():
 
 
 def test_cutoff_filter_drops_a_rating_from_the_later_hour():
-    from community_notes_early_graph_triage.cutoffs import ratings_at_cutoff
+    from community_notes_early_graph_triage.data.cutoffs import ratings_at_cutoff
 
     notes = pd.DataFrame({"note_id": ["n"], "created_ms": [0]})
     ratings = pd.DataFrame(
@@ -110,7 +110,7 @@ def test_cutoff_filter_drops_a_rating_from_the_later_hour():
 
 
 def test_deterministic_scores_stay_out_of_the_milestone_tree(tmp_path):
-    from community_notes_early_graph_triage.study import score_deterministic
+    from community_notes_early_graph_triage.study.study import score_deterministic
 
     pool = pd.DataFrame(
         {
@@ -130,7 +130,7 @@ def test_deterministic_scores_stay_out_of_the_milestone_tree(tmp_path):
 
 
 def test_inconsistent_status_raises_with_the_raw_value():
-    from community_notes_early_graph_triage.labels import check_status_rows
+    from community_notes_early_graph_triage.data.labels import check_status_rows
 
     ok = pd.DataFrame(
         {
@@ -154,9 +154,9 @@ def test_inconsistent_status_raises_with_the_raw_value():
 
 
 def test_legacy_mains_do_not_write_the_milestone_tree():
-    import community_notes_early_graph_triage.encoder as encoder
-    import community_notes_early_graph_triage.graph as graph
-    import community_notes_early_graph_triage.note_tables as note_tables
+    import community_notes_early_graph_triage.models.encoder as encoder
+    import community_notes_early_graph_triage.data.graph as graph
+    import community_notes_early_graph_triage.data.note_tables as note_tables
 
     for entry in (encoder.main, graph.main, note_tables.main):
         try:
@@ -168,8 +168,8 @@ def test_legacy_mains_do_not_write_the_milestone_tree():
 
 
 def test_rank1_update_matches_the_existing_two_by_two_solver():
-    from community_notes_early_graph_triage.matrix_factorization import fit_rater_terms
-    from community_notes_early_graph_triage.rankk import fit_factors
+    from community_notes_early_graph_triage.models.matrix_factorization import fit_rater_terms
+    from community_notes_early_graph_triage.models.rankk import fit_factors
 
     rng = np.random.default_rng(0)
     rater = [f"{i:02d}" for i in rng.integers(0, 6, 50)]
@@ -184,8 +184,8 @@ def test_rank1_update_matches_the_existing_two_by_two_solver():
 
 
 def test_rank2_and_rank3_aligned_columns_have_positive_norm():
-    from community_notes_early_graph_triage.factors import align_factors
-    from community_notes_early_graph_triage.rankk import fit_factors
+    from community_notes_early_graph_triage.models.factors import align_factors
+    from community_notes_early_graph_triage.models.rankk import fit_factors
 
     rng = np.random.default_rng(1)
     rows = []
@@ -202,7 +202,7 @@ def test_rank2_and_rank3_aligned_columns_have_positive_norm():
 
 
 def test_absent_rater_qsmf_beta_moves_and_unrated_note_stays_zero():
-    from community_notes_early_graph_triage.qsmf import solve_notes
+    from community_notes_early_graph_triage.models.qsmf import solve_notes
 
     fit = {
         "mu": 0.0,
@@ -224,7 +224,7 @@ def test_absent_rater_qsmf_beta_moves_and_unrated_note_stays_zero():
 
 
 def test_constant_scores_match_the_random_tie_inside_a_group():
-    from community_notes_early_graph_triage.matched import method_group_stats, tie_statistics
+    from community_notes_early_graph_triage.report.matched import method_group_stats, tie_statistics
 
     y = np.array([1, 1, 0, 0, 0, 0, 0, 0, 0, 0])
     stats = method_group_stats(y, np.ones(len(y)))
@@ -234,7 +234,7 @@ def test_constant_scores_match_the_random_tie_inside_a_group():
 
 
 def test_ordinal_gradient_matches_a_finite_difference():
-    from community_notes_early_graph_triage.ordinal_model import _loss_and_grad, initial_theta
+    from community_notes_early_graph_triage.models.ordinal_model import _loss_and_grad, initial_theta
 
     rank1 = {
         "i_u": np.array([0.1, -0.2]),
@@ -261,7 +261,7 @@ def test_ordinal_gradient_matches_a_finite_difference():
 
 
 def test_ftol_success_is_a_valid_ordinal_stop():
-    from community_notes_early_graph_triage.ordinal_model import termination_class
+    from community_notes_early_graph_triage.models.ordinal_model import termination_class
 
     assert termination_class(True, "CONVERGENCE: REL_REDUCTION_OF_F_<=_FACTR*EPSMCH") == "ftol"
     assert termination_class(True, "CONVERGENCE: NORM_OF_PROJECTED_GRADIENT_<=_PGTOL") == "gtol"
@@ -269,7 +269,7 @@ def test_ftol_success_is_a_valid_ordinal_stop():
 
 
 def test_untyped_alpha_is_one_shared_positive_scalar():
-    from community_notes_early_graph_triage.relational import RelationalEncoder
+    from community_notes_early_graph_triage.models.relational import RelationalEncoder
 
     model = RelationalEncoder(4, width=4, hops=1, shared_positive_alpha=True)
     alpha = model.alpha().detach()
@@ -278,8 +278,8 @@ def test_untyped_alpha_is_one_shared_positive_scalar():
 
 
 def test_camp_labels_and_coverage_follow_the_polarized_quadrant_rules():
-    from community_notes_early_graph_triage.camps import _grid
-    from community_notes_early_graph_triage.factors import camp_labels, coverage_values
+    from community_notes_early_graph_triage.report.camps import _grid
+    from community_notes_early_graph_triage.models.factors import camp_labels, coverage_values
 
     aligned_f1 = np.array([1.0, 1.0, -1.0, 0.01])
     n_train = np.array([10, 10, 10, 10])
@@ -297,7 +297,7 @@ def test_camp_labels_and_coverage_follow_the_polarized_quadrant_rules():
 
 def test_package_does_not_import_the_legacy_status_script():
     root = Path(__file__).resolve().parent
-    for path in root.glob("*.py"):
+    for path in root.rglob("*.py"):
         tree = ast.parse(path.read_text())
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
@@ -341,7 +341,7 @@ def _contract_graph(train_relation: str) -> HeteroData:
 
 @pytest.mark.relational_contract
 def test_held_out_note_layer_tracks_the_training_relation():
-    from community_notes_early_graph_triage.relational import RelationalEncoder
+    from community_notes_early_graph_triage.models.relational import RelationalEncoder
 
     torch.manual_seed(0)
     model = RelationalEncoder(n_raters=2, width=4, hops=2, n_features=2)
@@ -393,7 +393,7 @@ def _one_rater_graph(n_notes: int, edges: list[tuple[str, int]]) -> HeteroData:
 
 
 def test_hop2_loss_reaches_rater_embeddings_through_layer_2():
-    from community_notes_early_graph_triage.relational import RelationalEncoder
+    from community_notes_early_graph_triage.models.relational import RelationalEncoder
 
     model = RelationalEncoder(1, width=4, hops=2, n_features=0)
     _pass_through(model)
@@ -410,7 +410,7 @@ def test_hop2_loss_reaches_rater_embeddings_through_layer_2():
 
 
 def test_hop2_score_does_not_use_other_holdout_notes():
-    from community_notes_early_graph_triage.relational import RelationalEncoder
+    from community_notes_early_graph_triage.models.relational import RelationalEncoder
 
     model = RelationalEncoder(1, width=4, hops=2, n_features=0)
     model.eval()
@@ -430,7 +430,7 @@ def test_hop2_score_does_not_use_other_holdout_notes():
 
 
 def test_hop2_bound_graph_keeps_training_notes_outside_the_batch():
-    from community_notes_early_graph_triage.relational import RelationalEncoder
+    from community_notes_early_graph_triage.models.relational import RelationalEncoder
 
     model = RelationalEncoder(1, width=4, hops=2, n_features=0)
     model.eval()
@@ -451,7 +451,7 @@ def test_hop2_bound_graph_keeps_training_notes_outside_the_batch():
 
 
 def test_rankk_reverts_an_epoch_that_raises_the_objective(monkeypatch):
-    from community_notes_early_graph_triage import rankk
+    from community_notes_early_graph_triage.models import rankk
 
     frame = pd.DataFrame(
         {
@@ -472,7 +472,7 @@ def test_rankk_reverts_an_epoch_that_raises_the_objective(monkeypatch):
 
 
 def test_rater_lookup_accepts_a_july_index_above_the_fitted_maximum():
-    from community_notes_early_graph_triage.feature_heads import _rater_of
+    from community_notes_early_graph_triage.study.feature_heads import _rater_of
 
     out = _rater_of(6, np.array([0, 2]), np.array([5, 2, -1]))
     assert out.tolist() == [-1, 1, -1]
@@ -492,7 +492,7 @@ def test_stratum_metrics_use_the_same_note_id_draws():
 
 
 def test_october_remap_finishes_a_pending_swap(tmp_path):
-    from community_notes_early_graph_triage.run_queue import _finish_october_remap, _october_remap_decision
+    from community_notes_early_graph_triage.study.run_queue import _finish_october_remap, _october_remap_decision
 
     assert _october_remap_decision({"remap_status": "pending"}, False) == "finish"
     assert _october_remap_decision({"july_august_rater_fraction": 0.8}, True) == "done"
@@ -525,8 +525,8 @@ def _with_edge_times(data: HeteroData) -> HeteroData:
 
 
 def test_batch_probe_binds_the_full_training_graph(monkeypatch):
-    from community_notes_early_graph_triage import fit as fit_module
-    from community_notes_early_graph_triage.relational import RelationalEncoder
+    from community_notes_early_graph_triage.study import fit as fit_module
+    from community_notes_early_graph_triage.models.relational import RelationalEncoder
 
     seen = []
     real_bind = fit_module.bind_training_graph
@@ -562,8 +562,8 @@ def test_batch_probe_binds_the_full_training_graph(monkeypatch):
 
 
 def test_archive_window_drops_inconsistent_status(tmp_path, monkeypatch):
-    from community_notes_early_graph_triage import archive
-    from community_notes_early_graph_triage import build_windows
+    from community_notes_early_graph_triage.data import archive
+    from community_notes_early_graph_triage.data import build_windows
 
     created = pd.Timestamp("2026-07-02", tz="UTC")
     frame = pd.DataFrame(
@@ -585,7 +585,7 @@ def test_archive_window_drops_inconsistent_status(tmp_path, monkeypatch):
 def test_archive_writes_the_clock_gate_report(tmp_path, monkeypatch):
     import json
 
-    from community_notes_early_graph_triage import archive
+    from community_notes_early_graph_triage.data import archive
 
     status = tmp_path / "communitynotes" / "2026-12-05"
     status.mkdir(parents=True)
@@ -635,7 +635,7 @@ def test_provenance_records_the_run_and_the_status_hash(tmp_path, monkeypatch):
 def test_saved_scores_gain_rating_count_bins_without_a_refit(tmp_path, monkeypatch):
     import json
 
-    from community_notes_early_graph_triage.run_queue import fill_saved_score_bins
+    from community_notes_early_graph_triage.study.run_queue import fill_saved_score_bins
 
     data_dir = tmp_path / "data"
     data_dir.mkdir()
@@ -656,7 +656,7 @@ def test_saved_scores_gain_rating_count_bins_without_a_refit(tmp_path, monkeypat
     metrics = out / "metrics.json"
     metrics.write_text(json.dumps({"at_frac": {"0.01": {"recall": 0.25}}, "n_pool": 2}))
     monkeypatch.setattr(
-        "community_notes_early_graph_triage.run_queue._data",
+        "community_notes_early_graph_triage.study.run_queue._data",
         lambda window, cutoff: data_dir,
     )
     assert fill_saved_score_bins(tmp_path / "results") == 1

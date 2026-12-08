@@ -9,7 +9,6 @@ feature: every note in this queue is scored at 12 hours.
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -17,16 +16,8 @@ import pandas as pd
 import torch
 from torch_geometric.data import HeteroData
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-from community_notes_early_graph_triage.config import (
-    DATA_DIR,
-    HELPFULNESS_TO_RELATION,
-    MILESTONE_DIR,
-    RELATIONS,
-)
-from community_notes_early_graph_triage.early_features import aggregate_counts
-from community_notes_early_graph_triage.metrics import write_json
+from community_notes_early_graph_triage.config import HELPFULNESS_TO_RELATION, RELATIONS
+from community_notes_early_graph_triage.study.early_features import aggregate_counts
 
 
 def _store(data: HeteroData, edge_type, src: np.ndarray, dst: np.ndarray, rating_ms: np.ndarray) -> None:
@@ -192,12 +183,6 @@ def main() -> None:
     from community_notes_early_graph_triage.config import refuse_legacy_write
 
     refuse_legacy_write()
-    ratings = pd.read_parquet(DATA_DIR / "ratings_pre_cutoff_12h.parquet")
-    window = pd.read_parquet(DATA_DIR / "window_notes.parquet")
-    pool = pd.read_parquet(DATA_DIR / "pool_12h.parquet")
-    report = write_graph(ratings, window, pool, DATA_DIR)
-    write_json(MILESTONE_DIR / "graph_report.json", report)
-    print(report)
 
 
 if __name__ == "__main__":

@@ -19,7 +19,6 @@ from pathlib import Path
 import pyarrow as pa
 
 CODE_ROOT = Path(__file__).resolve().parents[1]
-_COURSE_CANDIDATE = Path(__file__).resolve().parents[3]
 
 
 def data_root() -> Path:
@@ -50,12 +49,6 @@ DATA_ROOT = data_root()
 RESULTS_ROOT = results_root()
 SNAPSHOT = "2026-11-08"
 DATA_DIR = DATA_ROOT / "communitynotes" / SNAPSHOT
-MILESTONE_DIR = (
-    _COURSE_CANDIDATE / "project" / "milestone"
-    if CODE_ROOT.parent.name == "project"
-    else CODE_ROOT / "milestone"
-)
-STATUS_ZIP = DATA_DIR / "noteStatusHistory-00000.zip"
 
 RATINGS_URL = (
     "https://ton.twimg.com/birdwatch-public-data/"
@@ -114,7 +107,6 @@ CLOCK_GATE_MIN = 1000
 ENCODER_WIDTH = 16
 ENCODER_HOPS = 1
 ENCODER_STEPS = 40
-SMOKE_STEPS = 20
 ADAM_LR = 1e-3
 SEED = 0
 
@@ -122,8 +114,6 @@ LAMBDA_I = 0.15
 LAMBDA_F = 0.03
 MF_MAX_EPOCHS = 20
 MF_TOL = 1e-4
-MF_HOLDOUT_FRACTION = 0.1
-MF_EDGE_BATCH = 262144
 
 NOTE_FEATURES = ("early_count", "early_mean")
 
@@ -166,10 +156,7 @@ class StudyWindow:
     snapshot: str = "2026-12-05"
 
     def bounds_ms(self) -> dict[str, int]:
-        import pandas as pd
-
-        def ms(day: str) -> int:
-            return int(pd.Timestamp(day, tz="UTC").value // 10**6)
+        from community_notes_early_graph_triage.paths import ms
 
         return {key: ms(getattr(self, key)) for key in (
             "select_start", "select_end", "refit_start", "refit_end", "score_start", "score_end"
