@@ -10,17 +10,16 @@ DEV_START and the dev interval chooses the step.
 
 from __future__ import annotations
 
-import random
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import torch
 from torch import nn
+from torch_geometric.data import HeteroData
 
 from community_notes_early_graph_triage.config import ADAM_LR, DATA_DIR, DEV_START, HOLDOUT_START, RELATIONS, SEED
 from community_notes_early_graph_triage.data.graph import filter_edges_to_notes, forward_degrees
-from community_notes_early_graph_triage.data.labels import NEGATIVE, POSITIVE
 from community_notes_early_graph_triage.metrics import (
     SCORER_STATUS,
     align_scores,
@@ -31,48 +30,16 @@ from community_notes_early_graph_triage.metrics import (
     outcome_targets,
     write_json,
 )
+from community_notes_early_graph_triage.models.relational import bind_training_graph
+from community_notes_early_graph_triage.study import graph_training
+from community_notes_early_graph_triage.study.graph_training import loss_tensors, set_seed
+from community_notes_early_graph_triage.study.graph_training import view_for_notes as _view_for_notes
 
-
-def set_seed(seed: int) -> None:
-    """Restart the RNGs used by embedding init and by note-batch sampling."""
-    random.seed(seed)
-    np.random.seed(seed)
-    torch.manual_seed(seed)
-    if torch.cuda.is_available():
-        torch.cuda.manual_seed_all(seed)
 
 EDGE_BATCH_LIMIT = 4_000_000
 NOTE_BATCH = 8192
 DEV_PATIENCE = 200
 DEV_MIN_DELTA = 1e-4
-
-
-def loss_tensors(
-    pool: pd.DataFrame,
-    note_ids: list[str],
-    created_from_ms: int | None = None,
-    created_before_ms: int | None = None,
-) -> tuple[torch.Tensor, torch.Tensor]:
-    """Graph rows whose loss is on. Train split, positive or negative only.
-
-    Dropped, returned, and unresolved notes are not class 0. Holdout notes
-    are not in this mask; the edge cut is what keeps their edges out. The
-    optional bounds select the fit or the dev interval inside the train split.
-    """
-    wanted = pool.loc[(pool["split"] == "train") & (pool["outcome"].isin([POSITIVE, NEGATIVE]))]
-    if created_from_ms is not None:
-        wanted = wanted.loc[wanted["created_ms"] >= created_from_ms]
-    if created_before_ms is not None:
-        wanted = wanted.loc[wanted["created_ms"] < created_before_ms]
-    index = {note_id: i for i, note_id in enumerate(note_ids)}
-    rows = []
-    labels = []
-    for note_id, outcome in zip(wanted["note_id"].astype(str), wanted["outcome"]):
-        rows.append(index[note_id])
-        labels.append(1.0 if outcome == POSITIVE else 0.0)
-    if not rows:
-        raise SystemExit("loss mask is empty")
-    return torch.tensor(rows, dtype=torch.long), torch.tensor(labels, dtype=torch.float32)
 
 
 def _edge_count(data) -> int:
@@ -82,46 +49,19 @@ def _edge_count(data) -> int:
     return total
 
 
-def _view_for_notes(data, note_mask: torch.Tensor, fit_degree: torch.Tensor, loss_degree: torch.Tensor):
-    view = filter_edges_to_notes(data, note_mask)
-    _, note_degree = forward_degrees(view)
-    view["rater"].fit_degree = fit_degree
-    view["rater"].loss_degree = loss_degree
-    view["note"].degree = note_degree
-    return view
-
-
 def _mean_bce(
     model: nn.Module,
-    data,
+    data: HeteroData,
     rows: torch.Tensor,
     label_of: torch.Tensor,
     fit_degree: torch.Tensor,
     loss_degree: torch.Tensor,
-    device,
+    device: torch.device,
 ) -> float:
-    """Mean binary cross-entropy on `rows`. No step uses the torch RNG."""
-    was_training = model.training
-    model.eval()
-    total = 0.0
-    seen = 0
-    with torch.no_grad():
-        for start in range(0, int(rows.shape[0]), NOTE_BATCH):
-            chosen = rows[start : start + NOTE_BATCH]
-            mask = torch.zeros(data["note"].num_nodes, dtype=torch.bool)
-            mask[chosen.detach().cpu()] = True
-            view = _view_for_notes(data, mask, fit_degree, loss_degree).to(device)
-            probabilities = model(view)
-            loss = torch.nn.functional.binary_cross_entropy(
-                probabilities[chosen].clamp(1e-6, 1 - 1e-6), label_of[chosen]
-            )
-            total += float(loss.detach().cpu()) * int(chosen.shape[0])
-            seen += int(chosen.shape[0])
-    if was_training:
-        model.train()
-    if seen == 0:
-        raise SystemExit("validation loss is empty")
-    return total / seen
+    """Evaluate with the current legacy note-batch size."""
+    return graph_training.mean_bce(
+        model, data, rows, label_of, fit_degree, loss_degree, device, note_batch=NOTE_BATCH
+    )
 
 
 def run_training(
@@ -183,7 +123,15 @@ def run_training(
     loss_note_mask = torch.zeros(data["note"].num_nodes, dtype=torch.bool)
     loss_note_mask[rows] = True
     loss_degree, _ = forward_degrees(filter_edges_to_notes(data, loss_note_mask))
+    graph_model = model
+    while hasattr(graph_model, "inner"):
+        graph_model = graph_model.inner
+    needs_training_graph = getattr(graph_model, "hops", 1) == 2
     train_view = None if use_batches else _view_for_notes(data, degree_mask, fit_degree, loss_degree).to(device)
+    if needs_training_graph:
+        bind_training_graph(
+            model, train_view if train_view is not None else _view_for_notes(data, degree_mask, fit_degree, loss_degree)
+        )
     rows = rows.to(device)
     label_of = torch.full((data["note"].num_nodes,), -1.0, device=device)
     label_of[rows] = labels.to(device)
@@ -220,7 +168,10 @@ def run_training(
         except RuntimeError as exc:
             if not use_batches and "out of memory" in str(exc).lower():
                 use_batches = True
+                if needs_training_graph:
+                    bind_training_graph(model, _view_for_notes(data, degree_mask, fit_degree, loss_degree))
                 train_view = None
+                view = None
                 if device.type == "cuda":
                     torch.cuda.empty_cache()
                 print("full batch did not fit; switching to note batches")

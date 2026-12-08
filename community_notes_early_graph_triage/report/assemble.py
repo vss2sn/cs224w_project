@@ -5,40 +5,63 @@ These commands read finished score files. They do not refit a model.
 
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import torch
 
-from community_notes_early_graph_triage.config import HOUR_MS, data_root, results_root
+from community_notes_early_graph_triage.config import HOUR_MS
+from community_notes_early_graph_triage.data.graph_files import holdout_frame, load_graph, load_pool, rating_edges
+from community_notes_early_graph_triage.data.identity import verify_cutoff_sources
 from community_notes_early_graph_triage.data.labels import DROPPED, load_status
+from community_notes_early_graph_triage.data.score_files import load_aligned_scores as _aligned
 from community_notes_early_graph_triage.report.matched import kept_groups, method_group_stats, pooled, size_weighted, tie_statistics
-from community_notes_early_graph_triage.metrics import draw_tie_keys, evaluate_scores, outcome_targets, tie_capture, write_json
-from community_notes_early_graph_triage.study.run_queue import REL_VALUE, _edges, _holdout_frame, _load, _ms, _out
+from community_notes_early_graph_triage.metrics import draw_tie_keys, outcome_targets, tie_capture, write_json
+from community_notes_early_graph_triage.paths import graph_dir, result_dir as _out, snapshot_dir
+from community_notes_early_graph_triage.study.artifacts import completed_result, scored_result
+from community_notes_early_graph_triage.study.signatures import graph_signature
+
+BASELINE_METHODS = ("newest", "count", "mean")
+SCORE_SEEDS = range(5)
+_FACTOR_COMPANIONS = {"rank1": "_factors.npz", "rank2": "_factors.npz", "qsmf": "_params.npz"}
+
+
+def _completed_scores(root: Path, name: str, window: str, cutoff: int) -> dict[int | None, Path]:
+    """Return scores from complete publisher bundles, keyed by their actual seed."""
+    directory = root / name
+    graph = graph_signature(graph_dir(window, cutoff))
+    if name in BASELINE_METHODS:
+        scores = directory / "scores.parquet"
+        return {None: scores} if completed_result(directory / "metrics.json", scores, graph=graph) is not None else {}
+
+    present = {}
+    for seed in SCORE_SEEDS:
+        report = directory / f"seed_{seed}.json"
+        companions = ()
+        if name in ("G", "H", "C", "R"):
+            companions = (report.with_suffix(".pt"),)
+        elif name in _FACTOR_COMPANIONS and (window, cutoff) != ("2026-10-01", 12):
+            companions = (report.with_name(report.stem + _FACTOR_COMPANIONS[name]),)
+        # October factor transfer and rank2_spread publish JSON and scores only.
+        if scored_result(report, *companions, graph=graph) is not None:
+            present[seed] = report.with_suffix(".parquet")
+    return present
 
 
 def _graph_keys(data_dir: Path, holdout: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
-    blob = torch.load(data_dir / "hetero_graph.pt", weights_only=False)
+    blob = load_graph(data_dir)
     data = blob["graph"]
     note_ids = [str(note_id) for note_id in blob["note_ids"]]
     index = {note_id: i for i, note_id in enumerate(note_ids)}
     rows = np.array([index[note_id] for note_id in holdout["note_id"]], dtype=np.int64)
-    _u, n, values = _edges(data)
+    _u, n, values = rating_edges(data)
     contrib = np.where(values == 1.0, 2.0, np.where(values == 0.5, 1.0, 0.0))
     twice = np.bincount(n, weights=contrib, minlength=int(data["note"].num_nodes)).astype(np.int64)
     count = data["note"].x[:, 0].cpu().numpy()
     keys = np.array([f"{int(round(count[i]))}:{int(twice[i])}" for i in rows])
     y_positive, _y_labeled, _hours = outcome_targets(holdout)
     return keys, y_positive
-
-
-def _aligned(path: Path, note_ids: pd.Series) -> np.ndarray:
-    frame = pd.read_parquet(path)
-    scores = frame.set_index(frame["note_id"].astype(str))["score"]
-    return note_ids.astype(str).map(scores).to_numpy(dtype=np.float64)
 
 
 def _four(keys: np.ndarray, y: np.ndarray, scores: np.ndarray, groups: list[str]) -> dict:
@@ -56,49 +79,49 @@ def _four(keys: np.ndarray, y: np.ndarray, scores: np.ndarray, groups: list[str]
 
 
 def matched(window: str = "2026-07-01", cutoff: int = 12) -> None:
-    data_dir = data_root() / "communitynotes" / "2026-12-05" / window / f"cutoff_{cutoff}"
-    pool = pd.read_parquet(data_dir / "pool.parquet")
-    pool["note_id"] = pool["note_id"].astype(str)
-    holdout = _holdout_frame(pool)
+    data_dir = graph_dir(window, cutoff)
+    holdout = holdout_frame(load_pool(data_dir))
     keys, y = _graph_keys(data_dir, holdout)
     groups = kept_groups(keys, y)
     out = _out(window, cutoff) / "matched"
     out.mkdir(parents=True, exist_ok=True)
-    random_rows = []
-    for key in groups:
-        random_rows.append(tie_statistics(y[keys == key]))
+    methods = ("count", "mean", "G", "H", "C", "R", "rank1", "rank2")
+    if not groups:
+        write_json(out / "summary.json", {
+            "n_groups": 0,
+            "status": "not run",
+            "blocker": "no eligible matched groups",
+            "random_tie": {
+                "size_weighted_recall": None, "size_weighted_precision": None,
+                "pooled_recall": None, "pooled_precision": None,
+            },
+            "methods": {name: {"status": "not run"} for name in methods},
+        })
+        return
+    random_rows = [tie_statistics(y[keys == key]) for key in groups]
     random_summary = {
         "size_weighted_recall": size_weighted(random_rows, "recall"),
         "size_weighted_precision": size_weighted(random_rows, "precision"),
         "pooled_recall": pooled(random_rows, "expected_positives", "positives"),
         "pooled_precision": pooled(random_rows, "expected_positives", "k"),
     }
-    methods = {
-        "count": [out.parent / "count" / "scores.parquet"],
-        "mean": [out.parent / "mean" / "scores.parquet"],
-        "G": [out.parent / "G" / f"seed_{seed}.parquet" for seed in range(5)],
-        "H": [out.parent / "H" / f"seed_{seed}.parquet" for seed in range(5)],
-        "C": [out.parent / "C" / f"seed_{seed}.parquet" for seed in range(5)],
-        "R": [out.parent / "R" / f"seed_{seed}.parquet" for seed in range(5)],
-        "rank1": [out.parent / "rank1" / f"seed_{seed}.parquet" for seed in range(5)],
-        "rank2": [out.parent / "rank2" / f"seed_{seed}.parquet" for seed in range(5)],
-    }
     report = {"n_groups": len(groups), "random_tie": random_summary, "methods": {}}
-    for name, paths in methods.items():
-        present = [path for path in paths if path.exists()]
+    for name in methods:
+        present = _completed_scores(out.parent, name, window, cutoff)
         if not present:
             report["methods"][name] = {"status": "not run"}
             continue
-        stats = [_four(keys, y, _aligned(path, holdout["note_id"]), groups) for path in present]
+        stats = [_four(keys, y, _aligned(path, holdout["note_id"]), groups) for path in present.values()]
         fields = ("size_weighted_recall", "size_weighted_precision", "pooled_recall", "pooled_precision")
-        summary = {"n_seeds": len(stats), "status": "done" if len(stats) == len(paths) else "incomplete"}
+        n_expected = 1 if name in BASELINE_METHODS else len(SCORE_SEEDS)
+        summary = {"n_seeds": len(stats), "status": "done" if len(stats) == n_expected else "incomplete"}
         for field in fields:
             values = [item[field] for item in stats]
             summary[field] = {"values": values}
-            if len(values) == len(paths) and len(paths) > 1:
+            if len(values) == n_expected and n_expected > 1:
                 arr = np.asarray(values, dtype=float)
                 summary[field].update({"mean": float(arr.mean()), "std": float(arr.std(ddof=1)), "min": float(arr.min()), "max": float(arr.max())})
-            elif len(paths) == 1:
+            elif n_expected == 1:
                 summary[field]["value"] = values[0]
         if name in ("count", "mean", "H") and summary["status"] == "done":
             summary["matches_random_tie"] = all(
@@ -112,20 +135,18 @@ def matched(window: str = "2026-07-01", cutoff: int = 12) -> None:
 
 
 def dropped_counts(window: str = "2026-07-01", cutoff: int = 12) -> None:
-    data_dir = data_root() / "communitynotes" / "2026-12-05" / window / f"cutoff_{cutoff}"
-    pool = pd.read_parquet(data_dir / "pool.parquet")
-    holdout = _holdout_frame(pool)
+    data_dir = graph_dir(window, cutoff)
+    holdout = holdout_frame(load_pool(data_dir))
     y = (holdout["outcome"].to_numpy() == DROPPED).astype(np.int8)
     n = len(holdout)
     out = {}
     root = _out(window, cutoff)
     for name in ("newest", "count", "mean", "G", "H", "C", "R", "rank1", "rank2", "qsmf"):
-        paths = [root / name / "scores.parquet"] if name in ("newest", "count", "mean") else [root / name / f"seed_{i}.parquet" for i in range(5)]
-        present = [path for path in paths if path.exists()]
+        present = _completed_scores(root, name, window, cutoff)
         if not present:
             continue
         rows = []
-        for path in present:
+        for path in present.values():
             scores = _aligned(path, holdout["note_id"])
             rows.append({f"{frac:.2f}": tie_capture(scores, y, max(1, int(round(frac * n))))["positives_expected"] for frac in (0.01, 0.05, 0.10)})
         out[name] = rows
@@ -138,11 +159,13 @@ def replay(window: str = "2026-07-01", cutoff: int = 12) -> None:
     This does not show that a policy would have caused an earlier resolution.
     The raters chose which notes to rate.
     """
-    data_dir = data_root() / "communitynotes" / "2026-12-05" / window / f"cutoff_{cutoff}"
-    pool = pd.read_parquet(data_dir / "pool.parquet")
-    pool["note_id"] = pool["note_id"].astype(str)
-    holdout = _holdout_frame(pool)
-    status = load_status(data_root() / "communitynotes" / "2026-12-05" / "noteStatusHistory-00000.zip")
+    data_dir = graph_dir(window, cutoff)
+    holdout = holdout_frame(load_pool(data_dir))
+    snapshot = snapshot_dir()
+    status_path = snapshot / "noteStatusHistory-00000.zip"
+    ratings_path = snapshot / "ratings_pre_cutoff_48h.parquet"
+    verify_cutoff_sources(data_dir, status_sha256=status_path, ratings_sha256=ratings_path)
+    status = load_status(status_path)
     status["note_id"] = status["noteId"].astype(str)
     status = status.loc[status["note_id"].isin(set(holdout["note_id"]))]
     first = status.set_index("note_id")["timestampMillisOfFirstNonNMRStatus"]
@@ -151,7 +174,7 @@ def replay(window: str = "2026-07-01", cutoff: int = 12) -> None:
     horizon = created + 48 * HOUR_MS
     cutoff_ms = created + cutoff * HOUR_MS
     ratings = pd.read_parquet(
-        data_root() / "communitynotes" / "2026-12-05" / "ratings_pre_cutoff_48h.parquet",
+        ratings_path,
         columns=["note_id", "rating_ms"],
     )
     ratings["note_id"] = ratings["note_id"].astype(str)
@@ -186,12 +209,13 @@ def replay(window: str = "2026-07-01", cutoff: int = 12) -> None:
     }
     keys = draw_tie_keys(holdout["note_id"].to_numpy())
     for name in methods:
-        paths = [root / name / "scores.parquet"] if name in ("newest", "count", "mean") else [root / name / f"seed_{i}.parquet" for i in range(5)]
-        if not all(path.exists() for path in paths):
-            report["methods"][name] = {"status": "not run" if not any(path.exists() for path in paths) else "incomplete"}
+        present = _completed_scores(root, name, window, cutoff)
+        n_expected = 1 if name in BASELINE_METHODS else len(SCORE_SEEDS)
+        if len(present) != n_expected:
+            report["methods"][name] = {"status": "incomplete" if present else "not run"}
             continue
         seed_rows = []
-        for path in paths:
+        for path in present.values():
             scores = _aligned(path, holdout["note_id"])
             fractions = {}
             for frac in (0.01, 0.05, 0.10):
@@ -240,7 +264,16 @@ def main() -> None:
     elif command == "camps":
         from community_notes_early_graph_triage.report.camps import camps
 
-        camps()
+        args = sys.argv[2:]
+        if not args:
+            camps()
+        elif args == ["all"]:
+            camps(window="2026-01-01", dev_start="2026-02-01", dev_end="2026-03-01")
+            camps(window="2026-04-01", dev_start="2026-05-01", dev_end="2026-06-01")
+            camps()
+            camps(window="2026-10-01", dev_start=None, dev_end=None, factor_window="2026-07-01")
+        else:
+            raise SystemExit("usage: assemble camps [all]")
     else:
         raise SystemExit(f"unknown command {command}")
 

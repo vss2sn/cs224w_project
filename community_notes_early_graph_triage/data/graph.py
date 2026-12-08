@@ -3,8 +3,8 @@
 Every edge must fall at or before that note's cutoff. Degree counts a rating
 once, on the rater-to-note edge. The reverse edge is the same rating stored
 the other way so a later layer can update both sides. Note features are early
-count and early mean, and the mean is 0 when the count is 0. Age is not a
-feature: every note in this queue is scored at 12 hours.
+count and early mean, with a mean of 0 when the count is 0. The graph uses the
+cutoff supplied for each note; the optional age feature is added by the model.
 """
 
 from __future__ import annotations
@@ -84,13 +84,21 @@ def forward_degrees(data: HeteroData) -> tuple[torch.Tensor, torch.Tensor]:
 
 
 def rating_millis(values: pd.Series) -> np.ndarray:
-    """Unix milliseconds. Datetime64[ms] is already milliseconds; datetime64[ns] is not."""
+    """Normalize timestamps by dtype, rejecting missing or fractional milliseconds."""
+    if values.isna().any():
+        raise ValueError("rating timestamps must not be missing")
     if pd.api.types.is_numeric_dtype(values):
-        return values.to_numpy(dtype=np.int64)
-    millis = pd.to_datetime(values, utc=True).astype("int64").to_numpy()
-    if len(millis) and int(millis.max()) > 10**14:
-        millis = millis // 10**6
-    return millis.astype(np.int64)
+        raw = values.to_numpy()
+        if not np.all(np.isfinite(raw) & (raw >= -(2**63)) & (raw < 2**63)):
+            raise ValueError("rating timestamps must be finite Unix milliseconds")
+        millis = raw.astype(np.int64)
+        if not np.array_equal(raw, millis):
+            raise ValueError("numeric rating timestamps must be whole Unix milliseconds")
+        return millis
+    stamps = pd.to_datetime(values, utc=True)
+    if stamps.isna().any():
+        raise ValueError("rating timestamps must not be missing")
+    return stamps.to_numpy(dtype="datetime64[ms]").view(np.int64)
 
 
 def build_graph(ratings: pd.DataFrame, window: pd.DataFrame) -> tuple[HeteroData, dict, dict]:
@@ -98,6 +106,13 @@ def build_graph(ratings: pd.DataFrame, window: pd.DataFrame) -> tuple[HeteroData
 
     Notes with no ratings stay in the graph at degree 0. Their feature mean is 0.
     """
+    data, maps, report, _ = _build_graph(ratings, window)
+    return data, maps, report
+
+
+def _build_graph(
+    ratings: pd.DataFrame, window: pd.DataFrame
+) -> tuple[HeteroData, dict, dict, torch.Tensor]:
     notes = window.copy()
     notes["note_id"] = notes["note_id"].astype(str)
     notes = notes.drop_duplicates("note_id").reset_index(drop=True)
@@ -109,10 +124,13 @@ def build_graph(ratings: pd.DataFrame, window: pd.DataFrame) -> tuple[HeteroData
     frame["rater_id"] = frame["rater_id"].astype(str)
     frame["rating_ms"] = rating_millis(frame["rating_ms"])
     frame = frame.loc[frame["note_id"].isin(note_index)]
-    cutoff = notes.set_index("note_id")["cutoff_ms"]
+    times = notes.set_index("note_id")
+    cutoff = times["cutoff_ms"]
     frame["cutoff_ms"] = frame["note_id"].map(cutoff).astype("int64")
     if len(frame) and bool((frame["rating_ms"] > frame["cutoff_ms"]).any()):
         raise AssertionError("a rating is later than its note's cutoff")
+    if len(frame) and bool((frame["rating_ms"] <= frame["note_id"].map(times["created_ms"])).any()):
+        raise AssertionError("a rating is not strictly later than its note's creation")
 
     rater_ids = sorted(frame["rater_id"].unique().tolist())
     rater_index = {rater_id: i for i, rater_id in enumerate(rater_ids)}
@@ -149,7 +167,7 @@ def build_graph(ratings: pd.DataFrame, window: pd.DataFrame) -> tuple[HeteroData
             _store(data, ("note", f"rev_{relation}", "rater"), dst, src, when)
             edges_per_type[str(relation)] = int(len(group))
 
-    rater_degree, note_degree = forward_degrees(data)
+    _, note_degree = forward_degrees(data)
     report = {
         "n_raters": len(rater_ids),
         "n_notes": len(note_ids),
@@ -158,7 +176,7 @@ def build_graph(ratings: pd.DataFrame, window: pd.DataFrame) -> tuple[HeteroData
         "pool_notes_degree_0": None,
     }
     maps = {"note_ids": note_ids, "rater_ids": rater_ids}
-    return data, maps, report
+    return data, maps, report, note_degree
 
 
 def pool_degree_zero(note_ids: list[str], note_degree: torch.Tensor, pool_note_ids: pd.Series) -> int:
@@ -168,9 +186,8 @@ def pool_degree_zero(note_ids: list[str], note_degree: torch.Tensor, pool_note_i
 
 
 def write_graph(ratings: pd.DataFrame, window: pd.DataFrame, pool: pd.DataFrame, out_dir: Path) -> dict:
-    data, maps, report = build_graph(ratings, window)
+    data, maps, report, note_degree = _build_graph(ratings, window)
     maps["pool_ids"] = queue_ids(pool)
-    _, note_degree = forward_degrees(data)
     report["pool_notes_degree_0"] = pool_degree_zero(maps["note_ids"], note_degree, pool["note_id"])
     out_dir.mkdir(parents=True, exist_ok=True)
     torch.save({"graph": data, "note_ids": maps["note_ids"], "rater_ids": maps["rater_ids"]}, out_dir / "hetero_graph.pt")

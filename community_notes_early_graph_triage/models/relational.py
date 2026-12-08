@@ -11,6 +11,8 @@ without writing back. Held-out notes are not part of the training graph.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+
 import torch
 from torch import nn
 
@@ -26,18 +28,41 @@ def _on_device(tensor: torch.Tensor, device: torch.device, dtype: torch.dtype | 
     return tensor
 
 
-def bind_training_graph(model, graph) -> None:
-    """Point a relational encoder at the graph that may update rater layer 2.
-
-    Wrappers such as ``ExtraFeatures`` store the encoder on ``inner``. Models
-    without this hook, including the one-hop typed encoder, are unchanged.
-    """
+def _inner_model(model):
     target = model
     while hasattr(target, "inner"):
         target = target.inner
-    hook = getattr(target, "bind_training_graph", None)
+    return target
+
+
+def uses_training_raters(model) -> bool:
+    target = _inner_model(model)
+    return isinstance(target, RelationalEncoder) and target.hops == 2
+
+
+def bind_training_graph(model, graph) -> None:
+    """Point a relational encoder (possibly wrapped) at its training graph."""
+    hook = getattr(_inner_model(model), "bind_training_graph", None)
     if hook is not None and hook is not bind_training_graph:
         hook(graph)
+
+
+@contextmanager
+def frozen_training_raters(model, graph):
+    """Compute detached training rater state once for an evaluation pass."""
+    target = _inner_model(model)
+    if not uses_training_raters(target):
+        yield
+        return
+    if target.training:
+        raise RuntimeError("freezing training raters requires eval mode")
+    previous = target._scoring_raters
+    with torch.no_grad():
+        target._scoring_raters = target.frozen_raters(graph, detach=True)
+    try:
+        yield
+    finally:
+        target._scoring_raters = previous
 
 
 class RelationalEncoder(nn.Module):
@@ -68,6 +93,7 @@ class RelationalEncoder(nn.Module):
         )
         self.initialize()
         self._training_graph = None
+        self._scoring_raters = None
 
     def bind_training_graph(self, data) -> None:
         """Rater layer 2 reads this graph, not whatever note view is scored later."""
@@ -119,10 +145,15 @@ class RelationalEncoder(nn.Module):
         for index, relation in enumerate(RELATIONS):
             edge_index = data["rater", relation, "note"].edge_index.to(device)
             n1 = n1 + self.conv(r0, edge_index, self.alpha()[index], fit_degree, loss_degree, note_degree, n_notes, True)
-        r2 = torch.zeros_like(r0)
+        reverse_rows = data["rater"].get("reverse_rows")
+        if reverse_rows is not None:
+            reverse_rows = reverse_rows.to(device)
+            fit_degree, loss_degree = fit_degree[reverse_rows], loss_degree[reverse_rows]
+        n_reverse = r0.shape[0] if reverse_rows is None else len(reverse_rows)
+        r2 = r0.new_zeros(n_reverse, r0.shape[1])
         for index, relation in enumerate(RELATIONS):
             edge_index = data["note", f"rev_{relation}", "rater"].edge_index.to(device)
-            r2 = r2 + self.conv(n1, edge_index, self.alpha()[index], fit_degree, loss_degree, note_degree, r0.shape[0], False)
+            r2 = r2 + self.conv(n1, edge_index, self.alpha()[index], fit_degree, loss_degree, note_degree, n_reverse, False)
         if detach:
             r2 = r2.detach()
         return r0, r2
@@ -135,16 +166,32 @@ class RelationalEncoder(nn.Module):
         n_notes = data["note"].num_nodes
         n1 = torch.zeros(n_notes, r0.shape[1], device=r0.device, dtype=r0.dtype)
         n3 = torch.zeros_like(n1)
+        reverse_rows = data["rater"].get("reverse_rows")
+        if reverse_rows is not None:
+            fit_reverse, loss_reverse = fit_degree[reverse_rows], loss_degree[reverse_rows]
+        else:
+            fit_reverse, loss_reverse = fit_degree, loss_degree
         for index, relation in enumerate(RELATIONS):
-            edge_index = data["rater", relation, "note"].edge_index
-            n1 = n1 + self.conv(r0, edge_index, self.alpha()[index], fit_degree, loss_degree, note_degree, n_notes, True)
+            store = data["rater", relation, "note"]
+            n1 = n1 + self.conv(r0, store.edge_index, self.alpha()[index], fit_degree, loss_degree, note_degree, n_notes, True)
             if self.hops == 2:
-                n3 = n3 + self.conv(r2, edge_index, self.alpha()[index], fit_degree, loss_degree, note_degree, n_notes, True)
+                edge_index = store.edge_index if reverse_rows is None else store.r2_edge_index
+                n3 = n3 + self.conv(r2, edge_index, self.alpha()[index], fit_reverse, loss_reverse, note_degree, n_notes, True)
         return n1, n3
 
     def forward(self, data) -> torch.Tensor:
-        source = data if self._training_graph is None else self._training_graph
-        r0, r2 = self.frozen_raters(source)
+        if self.hops == 1:
+            r0 = r2 = self.rater.weight
+        elif not self.training and self._scoring_raters is not None:
+            r0, r2 = self._scoring_raters
+        else:
+            source = self._training_graph
+            if source is None:
+                if not self.training:
+                    raise RuntimeError("two-hop evaluation requires an explicit training graph or frozen training raters")
+                # Legacy direct training forwards use the input as their fit graph.
+                source = data
+            r0, r2 = self.frozen_raters(source)
         n1, n3 = self.note_layers(data, r0, r2)
         mixed = self.beta[0] * n1 if self.hops == 1 else self.beta[0] * n1 + self.beta[1] * n3
         features = data["note"].x

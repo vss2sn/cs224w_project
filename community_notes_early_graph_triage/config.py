@@ -47,7 +47,9 @@ def results_root() -> Path:
 REPO_ROOT = CODE_ROOT
 DATA_ROOT = data_root()
 RESULTS_ROOT = results_root()
+# The flat milestone input remains separate from the December cutoff bundles.
 SNAPSHOT = "2026-11-08"
+DECEMBER_SNAPSHOT = "2026-12-05"
 DATA_DIR = DATA_ROOT / "communitynotes" / SNAPSHOT
 
 RATINGS_URL = (
@@ -153,7 +155,7 @@ class StudyWindow:
     refit_end: str
     score_start: str
     score_end: str
-    snapshot: str = "2026-12-05"
+    snapshot: str = DECEMBER_SNAPSHOT
 
     def bounds_ms(self) -> dict[str, int]:
         from community_notes_early_graph_triage.paths import ms

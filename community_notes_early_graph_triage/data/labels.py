@@ -16,6 +16,7 @@ Outcomes for notes in the pool partition the pool:
 from __future__ import annotations
 
 from pathlib import Path
+from zipfile import is_zipfile
 
 import pandas as pd
 
@@ -74,7 +75,8 @@ def check_status_rows(frame: pd.DataFrame) -> dict:
 
 def load_status(path: Path) -> pd.DataFrame:
     """Read the columns the labeler needs from a note-status-history zip or TSV."""
-    header = pd.read_csv(path, sep="\t", nrows=0, compression="zip").columns.tolist()
+    compression = "zip" if is_zipfile(path) else None
+    header = pd.read_csv(path, sep="\t", nrows=0, compression=compression).columns.tolist()
     usecols = [c for c in WANTED if c in header]
     required = (
         "noteId",
@@ -89,7 +91,7 @@ def load_status(path: Path) -> pd.DataFrame:
     frame = pd.read_csv(
         path,
         sep="\t",
-        compression="zip",
+        compression=compression,
         usecols=usecols,
         dtype=str,
         keep_default_na=False,

@@ -491,32 +491,6 @@ def test_stratum_metrics_use_the_same_note_id_draws():
     assert binned["1"]["at_frac"]["0.50"]["ndcg"] == direct["at_frac"]["0.50"]["ndcg"]
 
 
-def test_october_remap_finishes_a_pending_swap(tmp_path):
-    from community_notes_early_graph_triage.study.run_queue import _finish_october_remap, _october_remap_decision
-
-    assert _october_remap_decision({"remap_status": "pending"}, False) == "finish"
-    assert _october_remap_decision({"july_august_rater_fraction": 0.8}, True) == "done"
-    assert _october_remap_decision(None, False) == "build"
-    oct = tmp_path / "cutoff_12"
-    oct.mkdir()
-    (oct / "hetero_graph.remapping.pt").write_bytes(b"graph")
-    pd.DataFrame({"rater_id": ["a", "__sentinel__"]}).to_parquet(oct / "rater_id_map.remapping.parquet")
-    marker = tmp_path / "rater_coverage.json"
-    done = _finish_october_remap(oct, marker, {"july_august_rater_fraction": 0.8, "remap_status": "pending"})
-    assert done["remap_status"] == "complete"
-    assert (oct / "hetero_graph.pt").read_bytes() == b"graph"
-    assert not (oct / "hetero_graph.remapping.pt").exists()
-    assert pd.read_parquet(oct / "rater_id_map.parquet")["rater_id"].tolist()[-1] == "__sentinel__"
-    partial = tmp_path / "partial"
-    partial.mkdir()
-    (partial / "hetero_graph.pt").write_bytes(b"kept")
-    pd.DataFrame({"rater_id": ["b", "__sentinel__"]}).to_parquet(partial / "rater_id_map.remapping.parquet")
-    resumed = _finish_october_remap(partial, tmp_path / "partial.json", {"remap_status": "pending"})
-    assert resumed["remap_status"] == "complete"
-    assert (partial / "hetero_graph.pt").read_bytes() == b"kept"
-    assert pd.read_parquet(partial / "rater_id_map.parquet")["rater_id"].tolist()[0] == "b"
-
-
 def _with_edge_times(data: HeteroData) -> HeteroData:
     data["note"].created_ms = torch.zeros(data["note"].num_nodes, dtype=torch.long)
     for store in data.edge_stores:
@@ -524,18 +498,27 @@ def _with_edge_times(data: HeteroData) -> HeteroData:
     return data
 
 
-def test_batch_probe_binds_the_full_training_graph(monkeypatch):
+def test_batch_probe_binds_compact_training_context_without_mutating_the_source(monkeypatch):
     from community_notes_early_graph_triage.study import fit as fit_module
     from community_notes_early_graph_triage.models.relational import RelationalEncoder
+    from torch_geometric.data import HeteroData
 
     seen = []
     real_bind = fit_module.bind_training_graph
 
     def spy(model, graph):
-        seen.append(int(graph["note"].num_nodes))
+        seen.append((int(graph["note"].num_nodes), getattr(graph, "probe_transferred", False)))
         real_bind(model, graph)
 
     monkeypatch.setattr(fit_module, "bind_training_graph", spy)
+    real_to = HeteroData.to
+
+    def transfer(self, *args, **kwargs):
+        # PyG changes the original stores in place; simulate this on CPU too.
+        self.probe_transferred = True
+        return real_to(self, *args, **kwargs)
+
+    monkeypatch.setattr(HeteroData, "to", transfer)
     calls = {"n": 0}
     real_forward = RelationalEncoder.forward
 
@@ -558,7 +541,8 @@ def test_batch_probe_binds_the_full_training_graph(monkeypatch):
         torch.device("cpu"),
     )
     assert size == 2
-    assert seen == [4, 4]
+    assert seen == [(4, True), (2, False)]
+    assert not getattr(graph, "probe_transferred", False)
 
 
 def test_archive_window_drops_inconsistent_status(tmp_path, monkeypatch):
@@ -624,18 +608,22 @@ def test_provenance_records_the_run_and_the_status_hash(tmp_path, monkeypatch):
     (tmp_path / "snapshot.json").write_text(json.dumps({"sha256": "abc"}))
     (tmp_path / "shards.json").write_text('{"shards": []}\n')
     monkeypatch.setattr(config, "results_root", lambda: tmp_path)
-    payload = code_provenance(include_run=True, frozen_steps=780, hops=1, width=16, batch_size=None)
+    assert "inputs" not in code_provenance()
+    payload = code_provenance(
+        include_run=True, frozen_steps=780, hops=1, width=16, batch_size=None,
+        inputs={"status_sha256": "abc", "ratings_sha256": "actual ratings hash"},
+    )
     assert payload["encoder_steps"] == 40
     assert payload["run"]["frozen_steps"] == 780
     assert payload["run"]["batch_size"] is None
     assert payload["inputs"]["status_sha256"] == "abc"
-    assert len(payload["inputs"]["shards_manifest_sha256"]) == 64
+    assert payload["inputs"]["ratings_sha256"] == "actual ratings hash"
 
 
 def test_saved_scores_gain_rating_count_bins_without_a_refit(tmp_path, monkeypatch):
     import json
 
-    from community_notes_early_graph_triage.study.run_queue import fill_saved_score_bins
+    from community_notes_early_graph_triage.study.baseline_runs import fill_saved_score_bins
 
     data_dir = tmp_path / "data"
     data_dir.mkdir()
@@ -656,7 +644,7 @@ def test_saved_scores_gain_rating_count_bins_without_a_refit(tmp_path, monkeypat
     metrics = out / "metrics.json"
     metrics.write_text(json.dumps({"at_frac": {"0.01": {"recall": 0.25}}, "n_pool": 2}))
     monkeypatch.setattr(
-        "community_notes_early_graph_triage.study.run_queue._data",
+        "community_notes_early_graph_triage.study.baseline_runs._data",
         lambda window, cutoff: data_dir,
     )
     assert fill_saved_score_bins(tmp_path / "results") == 1

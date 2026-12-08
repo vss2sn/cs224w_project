@@ -34,9 +34,11 @@ def test_evaluate_scores_uses_a_fraction_of_the_pool():
     labeled = np.array([1, 1, 0, 0, -1, -1, -1, -1, -1, -1])
     scores = np.array([5, 4, 3, 2, 0, 0, 0, 0, 0, 0], dtype=float)
     hours = np.array([20, 30, np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, np.nan])
-    report = evaluate_scores(y, labeled, scores, hours, fractions=(0.2,))
+    report = evaluate_scores(y, labeled, scores, hours, fractions=(0.2,), note_ids=np.arange(len(y)).astype(str))
     assert report["at_frac"]["0.20"]["k"] == 2
     assert report["at_frac"]["0.20"]["positives_captured"] == 2
+    assert report["at_frac"]["0.20"]["positives_captured_draw_mean"] == 2.0
+    assert report["at_frac"]["0.20"]["recall_draw_mean"] == 2.0  # legacy count alias
     assert report["at_frac"]["0.20"]["recall"] == 1.0
     assert report["at_frac"]["0.20"]["median_hours_among_captured"] == 25.0
     assert report["auprc_labeled"] == 1.0

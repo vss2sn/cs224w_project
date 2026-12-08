@@ -28,7 +28,7 @@ def test_millisecond_helpers_match_frozen_utc_midnights():
     from community_notes_early_graph_triage.config import PRIMARY
     from community_notes_early_graph_triage.paths import ms
     from community_notes_early_graph_triage.study.primary import _ms as primary_ms
-    from community_notes_early_graph_triage.study.run_queue import _ms as queue_ms
+    from community_notes_early_graph_triage.study.neural_runs import _ms as queue_ms
 
     bounds = PRIMARY.bounds_ms()
     for day, millis in FROZEN_MS.items():
@@ -49,7 +49,7 @@ def test_window_directories_follow_the_december_layout(monkeypatch, tmp_path):
     monkeypatch.setenv("DATA_ROOT", str(tmp_path / "data"))
     monkeypatch.setenv("RESULTS_ROOT", str(tmp_path / "results"))
     from community_notes_early_graph_triage.config import data_root, results_root
-    from community_notes_early_graph_triage.study.run_queue import _data, _out
+    from community_notes_early_graph_triage.study.baseline_runs import _data, _out
 
     assert _data("2026-07-01", 12) == (
         data_root() / "communitynotes" / "2026-12-05" / "2026-07-01" / "cutoff_12"
@@ -86,4 +86,16 @@ def test_best_step_rejects_a_missing_step():
         [{"step": 40, "loss": 0.4}],
     ]
     with pytest.raises(SystemExit, match="step 20"):
+        best_step(histories)
+
+
+@pytest.mark.parametrize("later_steps", [[20, 40], [20, 20], []])
+def test_best_step_rejects_extra_duplicate_or_empty_later_seed(later_steps):
+    from community_notes_early_graph_triage.study.fit import best_step
+
+    histories = [
+        [{"step": 20, "loss": 0.5}],
+        [{"step": step, "loss": 0.4} for step in later_steps],
+    ]
+    with pytest.raises(SystemExit, match="seed histories disagree"):
         best_step(histories)

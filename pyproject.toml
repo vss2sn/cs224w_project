@@ -12,6 +12,8 @@ dependencies = [
   "scikit-learn",
   "scipy",
   "requests",
+  "matplotlib",
+  "networkx",
 ]
 
 [project.optional-dependencies]

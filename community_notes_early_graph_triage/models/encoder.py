@@ -13,7 +13,7 @@ import torch
 from torch import nn
 
 from community_notes_early_graph_triage.config import ENCODER_HOPS, ENCODER_WIDTH, RELATIONS
-from community_notes_early_graph_triage.models.conv import RelationConv
+from community_notes_early_graph_triage.models.conv import OrderedNoteConv
 
 
 class TypedEncoder(nn.Module):
@@ -25,7 +25,7 @@ class TypedEncoder(nn.Module):
         if self.age_hours is not None:
             n_features += 1
         self.rater = nn.Embedding(n_raters, width)
-        self.conv = RelationConv()
+        self.conv = OrderedNoteConv()
         self.alpha = nn.Parameter(torch.empty(len(RELATIONS)))
         # One scale on the aggregated rater vectors. The layer-0 term in the
         # proposal is a free note id, and this model has none, so that term is
@@ -66,15 +66,14 @@ class TypedEncoder(nn.Module):
         n_notes = features.shape[0]
         aggregated = torch.zeros(n_notes, width, device=features.device, dtype=features.dtype)
         for index, relation in enumerate(RELATIONS):
-            aggregated = aggregated + self.conv(
-                self.rater.weight,
+            aggregated = self.conv(
+                self.rater,
                 data["rater", relation, "note"].edge_index,
                 self.alpha[index],
                 fit_degree,
                 loss_degree,
                 note_degree,
-                n_notes,
-                True,
+                aggregated,
             )
         embedding = self.beta * aggregated
         if self.mlp[0].in_features == embedding.shape[1]:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import matplotlib
@@ -10,14 +11,29 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-import pandas as pd
-import torch
 
-from community_notes_early_graph_triage.config import data_root, results_root
+from community_notes_early_graph_triage import config
+from community_notes_early_graph_triage.paths import graph_dir, ms, result_dir
 
-OUT = Path(__file__).resolve().parents[2] / "final" / "figures"
 SNAPSHOT = "5 December 2026 snapshot"
 EDGE = "observation edge 2026-12-03T04:46:59.975Z"
+
+
+def _output_dir() -> Path:
+    root = config.CODE_ROOT
+    final = root.parent / "final"
+    if root.name == "code" and root.parent.name == "project" and final.is_dir():
+        return final / "figures"
+    return root / "figures"
+
+
+def _report_results_root() -> Path:
+    live = config.results_root()
+    bundled = config.CODE_ROOT / "report" / "results"
+    # Keep one source for all plots; never fill holes in a live run with old results.
+    if not os.environ.get("RESULTS_ROOT") and not live.exists() and bundled.is_dir():
+        return bundled
+    return live
 
 
 def _read(path: Path) -> dict | None:
@@ -28,8 +44,6 @@ def _read(path: Path) -> dict | None:
 
 def _recall(summary: dict | None) -> tuple[float, float, float] | None:
     if not summary or summary.get("status") == "not run" or "mean" not in summary:
-        if summary and "mean" in summary:
-            return summary["mean"], summary["min"], summary["max"]
         return None
     return float(summary["mean"]), float(summary["min"]), float(summary["max"])
 
@@ -52,7 +66,7 @@ def pipeline(path: Path) -> None:
 
 
 def cutoff_curves(path: Path) -> None:
-    root = results_root()
+    root = _report_results_root()
     hours = [6, 12, 24, 48]
     series = {"G": [], "H": [], "count": [], "mean": []}
     for hour in hours:
@@ -79,7 +93,7 @@ def cutoff_curves(path: Path) -> None:
 
 
 def month_bars(path: Path) -> None:
-    root = results_root()
+    root = _report_results_root()
     labels = ["March", "June", "September", "October"]
     windows = [
         root / "2026-01-01" / "cutoff_12" / "G" / "summary.json",
@@ -134,7 +148,7 @@ def pqr_sketch(path: Path) -> None:
 
 
 def camp_chart(path: Path) -> None:
-    summary = _read(results_root() / "2026-07-01" / "cutoff_12" / "camps" / "summary.json")
+    summary = _read(_report_results_root() / "2026-07-01" / "cutoff_12" / "camps" / "summary.json")
     if summary is None:
         print("camp chart skipped")
         return
@@ -174,7 +188,7 @@ def camp_chart(path: Path) -> None:
 
 
 def budget_plot(path: Path) -> None:
-    report = _read(results_root() / "2026-07-01" / "cutoff_12" / "replay.json")
+    report = _read(_report_results_root() / "2026-07-01" / "cutoff_12" / "replay.json")
     if report is None:
         print("budget plot skipped")
         return
@@ -193,10 +207,12 @@ def budget_plot(path: Path) -> None:
             highs.append(float(arr.max() - arr.mean()))
         ax.errorbar([1, 5, 10], means, yerr=[lows, highs], marker="o", capsize=3, label=name)
     ax.set_xlabel("Budget, percent of eligible post-cutoff ratings")
-    ax.set_ylabel("Share of snapshot-Helpful notes fully spent")
+    ax.set_ylabel("Share of snapshot-Helpful notes\nwith eligible piles fully paid")
     ax.set_title(
-        "Replay of ratings that were observed. Raters chose what to rate.\n"
-        f"Range is five runs when the method is stochastic. {SNAPSHOT}. {EDGE}."
+        "Observed replay: only first exits to Helpful by hour 48 count.\n"
+        "Ranges span five stochastic runs.\n"
+        f"{SNAPSHOT}; {EDGE}.",
+        fontsize=10,
     )
     ax.legend(fontsize=8)
     fig.tight_layout()
@@ -206,20 +222,29 @@ def budget_plot(path: Path) -> None:
 
 def signed_raters(json_path: Path, png_path: Path) -> None:
     """Sampled signed rater graph. The figure is not a model input."""
+    data_dir = graph_dir("2026-07-01", 12)
+    graph_path = data_dir / "hetero_graph.pt"
+    rater_map_path = data_dir / "rater_id_map.parquet"
+    fit_path = result_dir("2026-07-01", 12) / "rank2" / "seed_0_factors.npz"
+    missing = [path for path in (graph_path, rater_map_path, fit_path) if not path.exists()]
+    if missing:
+        print(f"signed raters skipped; missing inputs: {', '.join(map(str, missing))}")
+        return
+
     import networkx as nx
+    import pandas as pd
 
+    from community_notes_early_graph_triage.data.graph_files import load_graph, rating_edges
     from community_notes_early_graph_triage.models.factors import align_factors
-    from community_notes_early_graph_triage.study.run_queue import _edges, _ms
 
-    data_dir = data_root() / "communitynotes" / "2026-12-05" / "2026-07-01" / "cutoff_12"
-    blob = torch.load(data_dir / "hetero_graph.pt", weights_only=False)
+    blob = load_graph(data_dir)
     created = blob["graph"]["note"].created_ms.cpu().numpy().astype(np.int64)
-    u, n, values = _edges(blob["graph"])
-    train = created[n] < _ms("2026-09-01")
+    u, n, values = rating_edges(blob["graph"])
+    train = created[n] < ms("2026-09-01")
     keep = train & (values != 0.5)
     n_raters = int(blob["graph"]["rater"].num_nodes)
     counts = np.bincount(u[keep], minlength=n_raters)
-    rater_ids = pd.read_parquet(data_dir / "rater_id_map.parquet")["rater_id"].astype(str).tolist()
+    rater_ids = pd.read_parquet(rater_map_path)["rater_id"].astype(str).tolist()
     eligible = sorted(rater_ids[i] for i in np.flatnonzero(counts >= 5))
     chosen = np.random.default_rng(0).choice(np.array(eligible), size=200, replace=False)
     chosen = [str(rater_id) for rater_id in chosen]
@@ -262,7 +287,6 @@ def signed_raters(json_path: Path, png_path: Path) -> None:
             seen.add(pair)
             undirected.append({"min_id": pair[0], "max_id": pair[1], "a_uv": pair_a[pair]})
     undirected.sort(key=lambda item: (item["min_id"], item["max_id"]))
-    fit_path = results_root() / "2026-07-01" / "cutoff_12" / "rank2" / "seed_0_factors.npz"
     with np.load(fit_path) as fit:
         f_u = fit["f_u"].copy()
         n_train = fit["n_train"].copy()
@@ -321,15 +345,16 @@ def signed_raters(json_path: Path, png_path: Path) -> None:
 
 
 def main() -> None:
-    OUT.mkdir(parents=True, exist_ok=True)
-    pipeline(OUT / "pipeline.png")
-    pqr_sketch(OUT / "pqr.png")
-    cutoff_curves(OUT / "cutoffs.png")
-    month_bars(OUT / "months.png")
-    camp_chart(OUT / "camps.png")
-    budget_plot(OUT / "budget.png")
-    signed_raters(OUT / "signed_raters.json", OUT / "signed_raters.png")
-    print(f"wrote {OUT}")
+    out = _output_dir()
+    out.mkdir(parents=True, exist_ok=True)
+    pipeline(out / "pipeline.png")
+    pqr_sketch(out / "pqr.png")
+    cutoff_curves(out / "cutoffs.png")
+    month_bars(out / "months.png")
+    camp_chart(out / "camps.png")
+    budget_plot(out / "budget.png")
+    signed_raters(out / "signed_raters.json", out / "signed_raters.png")
+    print(f"wrote {out}")
 
 
 if __name__ == "__main__":

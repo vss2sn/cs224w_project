@@ -8,7 +8,6 @@ July–August parameters and does not run another training round.
 
 from __future__ import annotations
 
-import json
 import time
 
 import numpy as np
@@ -18,28 +17,26 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 import torch
 
-from community_notes_early_graph_triage.config import HOUR_MS, LAMBDA_F, LAMBDA_I, TAG_COLUMNS, data_root, results_root
+from community_notes_early_graph_triage.config import HOUR_MS, LAMBDA_F, LAMBDA_I, TAG_COLUMNS, results_root
+from community_notes_early_graph_triage.data.graph import rating_millis
+from community_notes_early_graph_triage.data.graph_files import (
+    holdout_frame as _holdout_frame, load_cutoff as _load, load_graph, rating_edges as _edges,
+)
+from community_notes_early_graph_triage.data.identity import file_digest, identity, read_record, verify_cutoff_sources, write_record
 from community_notes_early_graph_triage.models.factors import align_factors
-from community_notes_early_graph_triage.study.fit import fit_steps, score_holdout
+from community_notes_early_graph_triage.study.artifacts import (
+    _atomic_write, activate_run, completed_result, publish_scored_result, scored_result,
+)
+from community_notes_early_graph_triage.study.fit import fit_steps, is_cuda_oom, score_holdout
 from community_notes_early_graph_triage.metrics import SCORER_STATUS, evaluate_scores, outcome_targets, write_json
 from community_notes_early_graph_triage.models.qsmf import solve_notes
 from community_notes_early_graph_triage.models.rankk import grouped_ridge
-from community_notes_early_graph_triage.study.run_queue import (
-    NEURAL_LIMIT_S,
-    _data,
-    _edges,
-    _five,
-    _holdout_frame,
-    _load,
-    _ms,
-    _out,
-    _peak,
-    _r_factory,
-    _recall,
-    _remap_october,
-    _solve_queue,
-    _timing_stop,
-)
+from community_notes_early_graph_triage.paths import graph_dir as _data, ms as _ms, result_dir as _out, snapshot_dir
+from community_notes_early_graph_triage.study.factor_runs import solve_factor_queue
+from community_notes_early_graph_triage.study.neural_runs import relational_factory
+from community_notes_early_graph_triage.study.october import remap_october
+from community_notes_early_graph_triage.study.runtime import NEURAL_LIMIT_S, summarize_seeds, peak_memory, recall_at_one_percent, record_timing_stop
+from community_notes_early_graph_triage.study.signatures import RELATIONAL_CONFIGS, graph_signature, require_selection, run_signature
 
 
 def _load_npz(path) -> dict:
@@ -124,16 +121,19 @@ def _coverage_columns(aligned, n_train, rater_compact, note_index, values, n_not
 def tag_rates(window: str = "2026-07-01", cutoff: int = 12) -> np.ndarray:
     """Tag sums divided by early count. A note with count 0 stays at 0."""
     cache = _out(window, cutoff) / "tag_rates.npy"
-    if cache.exists():
-        return np.load(cache)
     data_dir = _data(window, cutoff)
-    blob = torch.load(data_dir / "hetero_graph.pt", weights_only=False)
+    source = snapshot_dir() / "ratings_pre_cutoff_48h.parquet"
+    verify_cutoff_sources(data_dir, ratings_sha256=source)
+    signature = run_signature(graph_signature(data_dir), "tag-rates", cutoff=cutoff, ratings=file_digest(source))
+    cached = _cached_array(cache, signature, np.load)
+    if cached is not None:
+        return cached
+    blob = load_graph(data_dir)
     note_ids = [str(note_id) for note_id in blob["note_ids"]]
     created = blob["graph"]["note"].created_ms.cpu().numpy().astype(np.int64)
     early = blob["graph"]["note"].x[:, 0].cpu().numpy().astype(np.float64)
     row_of = {note_id: i for i, note_id in enumerate(note_ids)}
     wanted = pa.array(note_ids)
-    source = data_root() / "communitynotes" / "2026-12-05" / "ratings_pre_cutoff_48h.parquet"
     columns = ["note_id", "rater_id", "rating_ms", *TAG_COLUMNS]
     parts = []
     parquet = pq.ParquetFile(source)
@@ -143,9 +143,13 @@ def tag_rates(window: str = "2026-07-01", cutoff: int = 12) -> np.ndarray:
             continue
         frame = kept.to_pandas()
         frame["note_idx"] = frame["note_id"].astype(str).map(row_of).astype(np.int64)
-        millis = frame["rating_ms"].astype("int64")
-        limit = created[frame["note_idx"].to_numpy()] + cutoff * HOUR_MS
-        frame = frame.loc[millis.to_numpy() <= limit, ["note_idx", "rater_id", "rating_ms", *TAG_COLUMNS]]
+        frame["rating_ms"] = rating_millis(frame["rating_ms"])
+        start = created[frame["note_idx"].to_numpy()]
+        limit = start + cutoff * HOUR_MS
+        frame = frame.loc[
+            (frame["rating_ms"] > start) & (frame["rating_ms"] <= limit),
+            ["note_idx", "rater_id", "rating_ms", *TAG_COLUMNS],
+        ]
         if len(frame):
             parts.append(frame)
         if batch_index % 10 == 0:
@@ -154,7 +158,6 @@ def tag_rates(window: str = "2026-07-01", cutoff: int = 12) -> np.ndarray:
         rates = np.zeros((len(note_ids), len(TAG_COLUMNS)), dtype=np.float64)
     else:
         frame = pd.concat(parts, ignore_index=True)
-        frame["rating_ms"] = frame["rating_ms"].astype("int64")
         frame = frame.sort_values("rating_ms").drop_duplicates(["note_idx", "rater_id"], keep="last")
         frame[list(TAG_COLUMNS)] = frame[list(TAG_COLUMNS)].fillna(0)
         sums = frame.groupby("note_idx")[list(TAG_COLUMNS)].sum()
@@ -162,25 +165,30 @@ def tag_rates(window: str = "2026-07-01", cutoff: int = 12) -> np.ndarray:
         rates[sums.index.to_numpy()] = sums.to_numpy(dtype=np.float64)
         positive = early > 0
         rates[positive] /= early[positive, None]
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    np.save(cache, rates)
+    _publish_array(cache, signature, lambda path: np.save(path, rates))
     print(f"tag rates {rates.shape}", flush=True)
     return rates
 
 
-def note_features(window: str, cutoff: int, seed: int) -> dict:
-    cache = _out(window, cutoff) / "features" / f"seed_{seed}.npz"
-    if cache.exists():
-        return _load_npz(cache)
+def note_features(window: str, cutoff: int, seed: int, ranks: tuple[int, ...] = (1, 2)) -> dict:
+    suffix = "" if ranks == (1, 2) else "_rank2"
+    cache = _out(window, cutoff) / "features" / f"seed_{seed}{suffix}.npz"
     data_dir = _data(window, cutoff)
+    root = _out(window, cutoff)
+    paths = {rank: _factor_path(root, rank, seed) for rank in ranks}
+    signature = run_signature(graph_signature(data_dir), "frozen-features", factors={
+        str(rank): file_digest(path) for rank, path in paths.items()
+    })
+    cached = _cached_array(cache, signature, _load_npz)
+    if cached is not None:
+        return cached
     data, _note_ids, _pool = _load(data_dir)
     u, n, values = _edges(data)
     n_notes = int(data["note"].num_nodes)
     n_raters = int(data["rater"].num_nodes)
-    root = _out(window, cutoff)
     stored = {}
-    for rank in (1, 2):
-        fit = _load_npz(root / f"rank{rank}" / f"seed_{seed}_factors.npz")
+    for rank, path in paths.items():
+        fit = _load_npz(path)
         compact = _rater_of(n_raters, fit["rater_graph"])[u]
         stored[f"rank{rank}"] = _frozen_intercepts(u, n, values, compact, fit, n_notes)
         if rank == 2:
@@ -189,71 +197,148 @@ def note_features(window: str, cutoff: int, seed: int) -> dict:
             stored["coverage_min"] = minima
             stored["coverage_defined"] = defined
         print(f"features {window} seed {seed} rank {rank}", flush=True)
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(cache, **stored)
+    _publish_array(cache, signature, lambda path: np.savez_compressed(path, **stored))
     return stored
+
+
+def _cached_array(path, signature, load):
+    record = read_record(path.with_suffix(".json"))
+    if record != {"run_signature": signature}:
+        return None
+    try:
+        return load(path)
+    except (OSError, ValueError):
+        return None
+
+
+def _publish_array(path, signature, write):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    receipt = path.with_suffix(".json")
+    receipt.unlink(missing_ok=True)
+    _atomic_write(path, write)
+    write_record(receipt, {"run_signature": signature})
 
 
 def build_primary_features() -> None:
     tag_rates()
+    graph = graph_signature(_data("2026-07-01", 12))
     for seed in range(5):
-        note_features("2026-07-01", 12, seed)
+        ranks = _available_ranks(_out("2026-07-01", 12), seed, graph)
+        if 2 in ranks:
+            note_features("2026-07-01", 12, seed, ranks=ranks)
 
 
-def _fit_head(name: str, factory, steps: int, batch, seed: int, data_dir, out_dir) -> tuple[float, bool]:
+def _factor_path(out, rank: int, seed: int):
+    return out / f"rank{rank}" / f"seed_{seed}_factors.npz"
+
+
+def _available_ranks(out, seed: int, graph: str) -> tuple[int, ...]:
+    ranks = []
+    for rank in (1, 2):
+        path = _factor_path(out, rank, seed)
+        report = scored_result(path.with_name(f"seed_{seed}.json"), path)
+        if report is not None and report.get("graph_signature") == graph:
+            ranks.append(rank)
+    return tuple(ranks)
+
+
+def _fit_head(name: str, factory, steps: int, batch, seed: int, data_dir, out_dir, *, signature, graph, dependency) -> tuple[float, bool]:
     destination = out_dir / f"seed_{seed}.json"
-    if destination.exists():
-        recall = _recall(json.loads(destination.read_text()))
+    existing = scored_result(destination, destination.with_suffix(".pt"), signature=signature, dependency=dependency)
+    if existing is not None:
+        recall = recall_at_one_percent(existing)
         print(f"{name} seed {seed} kept {recall}", flush=True)
         return recall, False
     started = time.perf_counter()
     fitted = fit_steps(data_dir, factory, seed, steps, _ms("2026-09-01"), batch)
+    fitted.update(run_signature=signature, graph_signature=graph, dependency_signature=dependency)
     report = score_holdout(fitted, _ms("2026-09-01"), destination)
     wall = time.perf_counter() - started
-    recall = _recall(report)
+    recall = recall_at_one_percent(report)
     print(f"{name} seed {seed} recall@1% {recall} wall {wall:.1f}s", flush=True)
     del fitted
     if wall > NEURAL_LIMIT_S:
-        _timing_stop(name, seed, wall, NEURAL_LIMIT_S, "later seeds of this head are not started")
+        record_timing_stop(name, seed, wall, NEURAL_LIMIT_S, "later seeds of this head are not started")
         return recall, True
     return recall, False
 
 
 def run_heads() -> None:
     selection_path = results_root() / "selection_R.json"
-    selection = json.loads(selection_path.read_text())
+    data_dir = _data("2026-07-01", 12)
+    graph = graph_signature(data_dir)
+    selection = require_selection(
+        selection_path, run_signature(graph, "relational-selection", configs=RELATIONAL_CONFIGS),
+        "run_queue relational",
+    )
     out = _out("2026-07-01", 12)
     if selection.get("status") == "not run":
         for name in ("R_intercept", "R_coverage"):
+            activate_run(out / name, run_signature(graph, name, status="not run"))
             write_json(out / name / "summary.json", {"status": "not run", "blocker": selection.get("blocker", "R selection")})
         return
     hops, width, steps = int(selection["hops"]), int(selection["width"]), int(selection["frozen_steps"])
     batch = selection["batch_size"]
-    data_dir = _data("2026-07-01", 12)
     data, _ids, _pool = _load(data_dir)
     n_raters = int(data["rater"].num_nodes)
     del data
-    tags = tag_rates()
-    recalls = {"R_intercept": [], "R_coverage": []}
+    tags = None
+    recalls = {"R_intercept": [None] * 5, "R_coverage": [None] * 5}
     stopped = {"R_intercept": False, "R_coverage": False}
+    memory_blocked = set()
+    signatures = {name: run_signature(graph, name, steps=steps, batch=batch, hops=hops, width=width) for name in recalls}
+    for name, signature in signatures.items():
+        activate_run(out / name, signature)
     for seed in range(5):
         if stopped["R_intercept"] and stopped["R_coverage"]:
             break
-        features = note_features("2026-07-01", 12, seed)
-        intercept = np.column_stack([features["rank1"], features["rank2"]])
-        coverage = np.column_stack([features["coverage_min"], features["coverage_defined"], tags])
-        specs = (
-            ("R_intercept", _r_factory(n_raters, hops, width, n_features=4, extra=torch.tensor(intercept, dtype=torch.float32))),
-            ("R_coverage", _r_factory(n_raters, hops, width, n_features=2 + coverage.shape[1], extra=torch.tensor(coverage, dtype=torch.float32))),
-        )
-        for name, factory in specs:
-            if stopped[name]:
+        ranks = _available_ranks(out, seed, graph)
+        if 2 not in ranks:
+            continue
+        features = note_features("2026-07-01", 12, seed, ranks=ranks)
+        columns = {}
+        if 1 in ranks and not stopped["R_intercept"]:
+            columns["R_intercept"] = np.column_stack([features["rank1"], features["rank2"]])
+        if not stopped["R_coverage"]:
+            if tags is None:
+                tags = tag_rates()
+            columns["R_coverage"] = np.column_stack([features["coverage_min"], features["coverage_defined"], tags])
+        for name, extra in columns.items():
+            factory = relational_factory(
+                n_raters, hops, width, n_features=2 + extra.shape[1], extra=torch.tensor(extra, dtype=torch.float32),
+            )
+            dependencies = {"rank2": file_digest(_factor_path(out, 2, seed))}
+            if name == "R_intercept":
+                dependencies["rank1"] = file_digest(_factor_path(out, 1, seed))
+            else:
+                dependencies["tags_archive"] = file_digest(snapshot_dir() / "ratings_pre_cutoff_48h.parquet")
+            try:
+                recall, hit = _fit_head(
+                    name, factory, steps, batch, seed, data_dir, out / name,
+                    signature=signatures[name], graph=graph, dependency=identity(dependencies),
+                )
+            except RuntimeError as exc:
+                if not is_cuda_oom(exc):
+                    raise
+            else:
+                recalls[name][seed] = recall
+                stopped[name] = hit
                 continue
-            recall, hit = _fit_head(name, factory, steps, batch, seed, data_dir, out / name)
-            recalls[name].append(recall)
-            stopped[name] = hit
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            memory_blocked.add(name)
+            stopped[name] = True
+            activate_run(out / name, run_signature(signatures[name], "blocked", reason="inherited CUDA regime"))
     for name, values in recalls.items():
-        payload = _five(values, metric="recall_at_0.01", frozen_steps=steps, hops=hops, width=width, batch_size=batch)
+        if name in memory_blocked:
+            write_json(out / name / "summary.json", {
+                "status": "not run", "blocker": "CUDA out of memory in inherited R regime", "batch_size": batch,
+            })
+            continue
+        payload = summarize_seeds(
+            values if any(value is not None for value in values) else [],
+            metric="recall_at_0.01", frozen_steps=steps, hops=hops, width=width, batch_size=batch,
+        )
         payload["compared_with"] = "R"
         payload["interpretation"] = (
             "RelationalEncoder at the selected depth and width. "
@@ -267,15 +352,15 @@ def summarize_primary() -> None:
     recalls = []
     for seed in range(5):
         path = root / "qsmf" / f"seed_{seed}.json"
-        if not path.exists():
-            continue
-        recalls.append(_recall(json.loads(path.read_text())))
-    write_json(root / "qsmf" / "summary.json", _five(recalls, metric="recall_at_0.01"))
+        report = scored_result(path, path.with_name(f"seed_{seed}_params.npz"))
+        if report is not None:
+            recalls.append(recall_at_one_percent(report))
+    write_json(root / "qsmf" / "summary.json", summarize_seeds(recalls, metric="recall_at_0.01"))
     rows = []
     for seed in range(5):
         path = root / "ordinal" / f"seed_{seed}.json"
-        if path.exists():
-            rows.append(json.loads(path.read_text()))
+        if (report := completed_result(path)) is not None:
+            rows.append(report)
     valid = [row for row in rows if row.get("valid")]
     payload = {
         "ranks_queue": False,
@@ -328,7 +413,7 @@ def _october_factor_map() -> np.ndarray:
 
 def transfer_october_factors() -> None:
     """Score October from the finished July–August factor fits. No new rounds."""
-    coverage = _remap_october()
+    coverage = remap_october()
     data_dir = _data("2026-10-01", 12)
     data, note_ids, pool = _load(data_dir)
     note_ids = [str(note_id) for note_id in note_ids]
@@ -341,22 +426,28 @@ def transfer_october_factors() -> None:
     mapping = _october_factor_map()
     source = _out("2026-07-01", 12)
     out = _out("2026-10-01", 12)
+    graph = graph_signature(data_dir)
+    july_graph = graph_signature(_data("2026-07-01", 12))
     for name in ("rank1", "rank2", "qsmf"):
+        signature = run_signature(graph, f"october-{name}", july_graph=july_graph)
+        activate_run(out / name, signature)
         recalls = []
         fractions = []
         for seed in range(5):
             destination = out / name / f"seed_{seed}.json"
-            if destination.exists():
-                report = json.loads(destination.read_text())
-                recalls.append(report["holdout"]["at_frac"]["0.01"]["recall"])
-                fractions.append(report.get("fitting_edge_fraction"))
-                print(f"october {name} seed {seed} kept", flush=True)
-                continue
             if name == "qsmf":
                 path = source / "qsmf" / f"seed_{seed}_params.npz"
             else:
                 path = source / name / f"seed_{seed}_factors.npz"
-            if not path.exists():
+            source_report = scored_result(path.with_name(f"seed_{seed}.json"), path)
+            if source_report is None or source_report.get("graph_signature") != july_graph:
+                continue
+            dependency = file_digest(path)
+            report = scored_result(destination, signature=signature, dependency=dependency)
+            if report is not None:
+                recalls.append(report["holdout"]["at_frac"]["0.01"]["recall"])
+                fractions.append(report.get("fitting_edge_fraction"))
+                print(f"october {name} seed {seed} kept", flush=True)
                 continue
             fit = _load_npz(path)
             rater_of = _rater_of(n_raters, fit["rater_graph"], mapping)
@@ -379,7 +470,7 @@ def transfer_october_factors() -> None:
                     "It does not run another five training rounds. The queue score is beta. " + SCORER_STATUS
                 )
             else:
-                scores, _factors = _solve_queue(u, n, values, holdout_notes, rater_of, fit)
+                scores, _factors = solve_factor_queue(u, n, values, holdout_notes, rater_of, fit)
                 text = (
                     "October rank-k reuses the July–August rater terms and solves each October note intercept. " + SCORER_STATUS
                 )
@@ -390,15 +481,14 @@ def transfer_october_factors() -> None:
                 "fitting_edge_fraction": fraction,
                 "july_august_rater_fraction": coverage.get("july_august_rater_fraction"),
                 "holdout": evaluate_scores(y_positive, y_labeled, scores, hours, note_ids=holdout["note_id"].to_numpy()),
-                **_peak(),
+                **peak_memory(),
             }
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            write_json(destination, payload)
-            pd.DataFrame({"note_id": holdout["note_id"].astype(str), "score": scores}).to_parquet(destination.with_suffix(".parquet"), index=False)
+            publish_scored_result(
+                destination, payload, holdout["note_id"], scores, signature=signature, graph=graph, dependency=dependency,
+            )
             recalls.append(payload["holdout"]["at_frac"]["0.01"]["recall"])
             fractions.append(fraction)
             print(f"october {name} seed {seed} recall@1% {recalls[-1]} fitting fraction {fraction}", flush=True)
-        if recalls:
-            summary = _five(recalls, metric="recall_at_0.01", source="july-august fit", july_august_rater_fraction=coverage.get("july_august_rater_fraction"))
-            summary["fitting_edge_fraction"] = fractions
-            write_json(out / name / "summary.json", summary)
+        summary = summarize_seeds(recalls, metric="recall_at_0.01", source="july-august fit", july_august_rater_fraction=coverage.get("july_august_rater_fraction"))
+        summary["fitting_edge_fraction"] = fractions
+        write_json(out / name / "summary.json", summary)

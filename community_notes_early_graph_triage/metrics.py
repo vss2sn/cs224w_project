@@ -333,6 +333,8 @@ def evaluate_scores(
             "median_hours_among_captured": median_hours,
             "n_draws_defined": hour_detail["n_draws_defined"],
             "n_captured_missing_hours": hour_detail["n_captured_missing_hours"],
+            "positives_captured_draw_mean": hour_detail["recall_draw_mean"],
+            # Legacy key: this is a count, not a recall fraction.
             "recall_draw_mean": hour_detail["recall_draw_mean"],
         }
     return {
@@ -380,28 +382,6 @@ def evaluate_by_stratum(
     return out
 
 
-def _input_records() -> dict:
-    """Status-file hash and a hash of the shard manifest, when those files exist.
-
-    The ratings parquet is not hashed here. ``snapshot.json`` already stores the
-    status zip's sha256, and ``shards.json`` lists each ratings shard.
-    """
-    from community_notes_early_graph_triage.config import results_root
-
-    found = {}
-    directories = [results_root(), Path(__file__).resolve().parents[1] / "report" / "results"]
-    for directory in directories:
-        snapshot = directory / "snapshot.json"
-        shards = directory / "shards.json"
-        if "status_sha256" not in found and snapshot.exists():
-            payload = json.loads(snapshot.read_text())
-            if payload.get("sha256"):
-                found["status_sha256"] = payload["sha256"]
-        if "shards_manifest_sha256" not in found and shards.exists():
-            found["shards_manifest_sha256"] = hashlib.sha256(shards.read_bytes()).hexdigest()
-    return found
-
-
 def code_provenance(
     *,
     frozen_steps: int | None = None,
@@ -409,21 +389,25 @@ def code_provenance(
     width: int | None = None,
     batch_size: int | None = None,
     include_run: bool = False,
+    inputs: dict | None = None,
 ) -> dict:
     """Git revision and a hash of this package, so a metric file names the code that wrote it.
 
+    The hash covers Python files recursively in sorted package-relative POSIX path order.
     ``encoder_steps`` stays the milestone default. Pass ``include_run`` from a
     fit so the file also records that run's step count, width, hops, and batch
-    size. ``batch_size`` null means the full graph.
+    size. ``batch_size`` null means the full graph. Input hashes must come
+    from the caller's actual inputs, not manifests found by proximity.
     """
     from community_notes_early_graph_triage.config import ADAM_LR, ENCODER_HOPS, ENCODER_STEPS, ENCODER_WIDTH, SEED
 
     root = Path(__file__).resolve().parent
     digest = hashlib.sha256()
-    for path in sorted(root.glob("*.py")):
-        digest.update(path.name.encode())
+    paths = sorted(path.relative_to(root).as_posix() for path in root.rglob("*.py") if path.is_file())
+    for relative in paths:
+        digest.update(relative.encode())
         digest.update(b"\0")
-        digest.update(path.read_bytes())
+        digest.update((root / relative).read_bytes())
     repo = root.parent
     head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True)
     payload = {
@@ -438,7 +422,6 @@ def code_provenance(
             "milestone default stored in config.py; a final fit's step count is that run's frozen_steps"
         ),
     }
-    inputs = _input_records()
     if inputs:
         payload["inputs"] = inputs
     if include_run:
