@@ -94,8 +94,11 @@ python -m community_notes_early_graph_triage.run_queue matched-mapped
 python -m community_notes_early_graph_triage.run_queue dropped-mapped
 python -m community_notes_early_graph_triage.run_queue seed-overlap
 python -m community_notes_early_graph_triage.run_queue subgroup
+python -m community_notes_early_graph_triage.run_queue rater-coverage
 python -m community_notes_early_graph_triage.run_queue october-depth
 ```
+
+`rater-coverage` also reads the December status archive under `DATA_ROOT`. It compares saved depth-2 scores within the sparse queue by how many early ratings came from trained raters, then breaks down the full-queue gain by historical time to Helpful.
 
 The archive contains the saved September depth study and baselines. The output root must already hold the saved depth-2 ablation bundles to regenerate the complete September tables. If you intend to train fresh ablations, run `depth2-ablations` before `verify-mlp`. October uses the prepared remapped graph and can reuse and summarize existing scores. The separate `october-graph` command prepares the graph when needed. Run it against a writable copy of the data if preserving the original cutoff.
 

@@ -94,6 +94,10 @@ def main() -> None:
         from community_notes_early_graph_triage.study.seed_overlap import write_seed_overlap
 
         write_seed_overlap()
+    elif command == "rater-coverage":
+        from community_notes_early_graph_triage.report.rater_coverage import write_rater_coverage
+
+        write_rater_coverage()
     else:
         raise SystemExit(f"unknown command {command}")
 

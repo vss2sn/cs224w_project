@@ -94,7 +94,9 @@ def run_depth2_ablations(window: str = "2026-07-01", cutoff: int = 12) -> None:
 
     def invalidate_ablation_reports():
         manifest = load_run_manifest() or {}
-        keys = ABLATION_DEPENDENT_KEYS + ("subgroup_summary", "matched_summary", "dropped_summary")
+        keys = ABLATION_DEPENDENT_KEYS + (
+            "subgroup_summary", "matched_summary", "dropped_summary", "rater_coverage_summary",
+        )
         if "H_mlp2" in manifest.get("october_methods", ()):
             keys += OCTOBER_DEPENDENT_KEYS
         update_run_manifest({}, invalidate=keys)

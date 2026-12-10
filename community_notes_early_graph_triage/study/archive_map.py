@@ -54,6 +54,7 @@ SEPTEMBER_DEPENDENT_KEYS = (
     "matched_summary",
     "subgroup_summary",
     "seed_overlap",
+    "rater_coverage_summary",
     "dropped_summary",
     "september_checks_ok",
 )

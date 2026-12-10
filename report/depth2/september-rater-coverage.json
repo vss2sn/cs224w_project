@@ -1,0 +1,218 @@
+{
+  "window": "2026-07-01",
+  "cutoff_hours": 12,
+  "fit_before": "2026-09-01",
+  "graph_signature": "2d6bdc0f8c560d1d48a0ca50581a8f05ce66b518985c03ef82d56bd078bd3836",
+  "status_history_sha256": "ded1b24e44ac22e3516d9fde8eedbbe2ab80146d3c27bce159ef39a516b6322f",
+  "review_fraction": 0.01,
+  "timing_horizon_hours_after_cutoff": 12,
+  "interpretation": "A trained rater has positive fit and loss degree in the July\u2013August graph. Sparse coverage groups use separate review budgets. The timing horizon measures historical first exits as Helpful. It does not measure the effect of changing the queue.",
+  "cohort_timing": {
+    "under_10": {
+      "n_pool": 59626,
+      "n_first_exit_helpful_within_horizon": 144,
+      "n_snapshot_helpful": 428,
+      "median_wait_hours_among_snapshot_helpful": 28.2344925
+    },
+    "10_plus": {
+      "n_pool": 42603,
+      "n_first_exit_helpful_within_horizon": 1998,
+      "n_snapshot_helpful": 2877,
+      "median_wait_hours_among_snapshot_helpful": 10.161686944444444
+    }
+  },
+  "sparse_rater_coverage": {
+    "unrated": {
+      "n_pool": 3792,
+      "n_positive": 21,
+      "k": 38,
+      "methods": {
+        "G_mlp2": {
+          "expected_captures_by_seed": [
+            0.21044303797468356,
+            0.21044303797468356,
+            0.21044303797468356,
+            0.21044303797468356,
+            0.21044303797468356
+          ],
+          "mean_recall": 0.010021097046413503
+        },
+        "H_mlp2": {
+          "expected_captures_by_seed": [
+            0.21044303797468356,
+            0.21044303797468356,
+            0.21044303797468356,
+            0.21044303797468356,
+            0.21044303797468356
+          ],
+          "mean_recall": 0.010021097046413503
+        }
+      }
+    },
+    "none_trained": {
+      "n_pool": 7210,
+      "n_positive": 24,
+      "k": 72,
+      "methods": {
+        "G_mlp2": {
+          "expected_captures_by_seed": [
+            0.21680216802168023,
+            0.21680216802168023,
+            0.37209302325581395,
+            0.37209302325581395,
+            0.21680216802168023
+          ],
+          "mean_recall": 0.011621604588138906
+        },
+        "H_mlp2": {
+          "expected_captures_by_seed": [
+            1.446808510638298,
+            1.1914893617021276,
+            1.446808510638298,
+            1.446808510638298,
+            1.446808510638298
+          ],
+          "mean_recall": 0.05815602836879432
+        }
+      }
+    },
+    "some_trained": {
+      "n_pool": 32821,
+      "n_positive": 331,
+      "k": 328,
+      "methods": {
+        "G_mlp2": {
+          "expected_captures_by_seed": [
+            9.0,
+            9.0,
+            11.0,
+            9.0,
+            9.0
+          ],
+          "mean_recall": 0.0283987915407855
+        },
+        "H_mlp2": {
+          "expected_captures_by_seed": [
+            17.14671163575042,
+            17.14671163575042,
+            17.14671163575042,
+            17.14671163575042,
+            17.14671163575042
+          ],
+          "mean_recall": 0.051802754186557165
+        }
+      }
+    },
+    "all_trained": {
+      "n_pool": 15803,
+      "n_positive": 52,
+      "k": 158,
+      "methods": {
+        "G_mlp2": {
+          "expected_captures_by_seed": [
+            5.0,
+            8.0,
+            7.0,
+            8.0,
+            7.0
+          ],
+          "mean_recall": 0.1346153846153846
+        },
+        "H_mlp2": {
+          "expected_captures_by_seed": [
+            4.782608695652174,
+            4.521739130434782,
+            4.782608695652174,
+            4.782608695652174,
+            4.782608695652174
+          ],
+          "mean_recall": 0.09096989966555183
+        }
+      }
+    }
+  },
+  "global_shortlist_timing": {
+    "k": 1022,
+    "methods": {
+      "G_mlp1": [
+        {
+          "seed": 0,
+          "expected_snapshot_helpful": 239.0,
+          "expected_snapshot_helpful_10_plus": 239.0,
+          "expected_snapshot_helpful_10_plus_within_horizon": 139.0,
+          "mean_trained_edge_fraction": 0.7390283150368439
+        },
+        {
+          "seed": 1,
+          "expected_snapshot_helpful": 198.0,
+          "expected_snapshot_helpful_10_plus": 197.0,
+          "expected_snapshot_helpful_10_plus_within_horizon": 115.0,
+          "mean_trained_edge_fraction": 0.7390523474789679
+        },
+        {
+          "seed": 2,
+          "expected_snapshot_helpful": 80.82608695652173,
+          "expected_snapshot_helpful_10_plus": 80.82608695652173,
+          "expected_snapshot_helpful_10_plus_within_horizon": 47.826086956521735,
+          "mean_trained_edge_fraction": 0.6554300385080454
+        },
+        {
+          "seed": 3,
+          "expected_snapshot_helpful": 142.0,
+          "expected_snapshot_helpful_10_plus": 142.0,
+          "expected_snapshot_helpful_10_plus_within_horizon": 77.0,
+          "mean_trained_edge_fraction": 0.6923382759530452
+        },
+        {
+          "seed": 4,
+          "expected_snapshot_helpful": 201.0,
+          "expected_snapshot_helpful_10_plus": 201.0,
+          "expected_snapshot_helpful_10_plus_within_horizon": 117.0,
+          "mean_trained_edge_fraction": 0.725289963325743
+        }
+      ],
+      "G_mlp2": [
+        {
+          "seed": 0,
+          "expected_snapshot_helpful": 200.0,
+          "expected_snapshot_helpful_10_plus": 199.0,
+          "expected_snapshot_helpful_10_plus_within_horizon": 118.0,
+          "mean_trained_edge_fraction": 0.7379068409438037
+        },
+        {
+          "seed": 1,
+          "expected_snapshot_helpful": 240.0,
+          "expected_snapshot_helpful_10_plus": 240.0,
+          "expected_snapshot_helpful_10_plus_within_horizon": 142.0,
+          "mean_trained_edge_fraction": 0.733087447003337
+        },
+        {
+          "seed": 2,
+          "expected_snapshot_helpful": 235.0,
+          "expected_snapshot_helpful_10_plus": 235.0,
+          "expected_snapshot_helpful_10_plus_within_horizon": 144.0,
+          "mean_trained_edge_fraction": 0.7291443048780135
+        },
+        {
+          "seed": 3,
+          "expected_snapshot_helpful": 234.0,
+          "expected_snapshot_helpful_10_plus": 234.0,
+          "expected_snapshot_helpful_10_plus_within_horizon": 138.0,
+          "mean_trained_edge_fraction": 0.7284562091128972
+        },
+        {
+          "seed": 4,
+          "expected_snapshot_helpful": 244.0,
+          "expected_snapshot_helpful_10_plus": 244.0,
+          "expected_snapshot_helpful_10_plus_within_horizon": 150.0,
+          "mean_trained_edge_fraction": 0.7185983376790777
+        }
+      ]
+    },
+    "mean_depth2_minus_depth1": {
+      "expected_snapshot_helpful": 58.434782608695656,
+      "expected_snapshot_helpful_10_plus": 58.434782608695656,
+      "expected_snapshot_helpful_10_plus_within_horizon": 39.23478260869565
+    }
+  }
+}

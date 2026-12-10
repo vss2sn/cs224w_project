@@ -59,6 +59,8 @@ Snapshot-Helpful counts already exclude notes that reached Helpful but lost it b
 
 ## What this could mean for time to Helpful
 
+In September, 4.69% of unresolved notes with 10+ ratings first exited as Helpful in the 12 hours after cutoff, compared with 0.24% of notes with fewer than 10 ratings. About 39 of the 58 net expected snapshot-Helpful captures that depth 2 added at the global 1% budget came from notes that reached Helpful during those next 12 hours. Within the sparse queue, the depth-2 graph led count-and-mean when all early ratings came from trained raters (13.46% vs. 9.10% recall), and count-and-mean led with partial coverage (5.18% vs. 2.84%). Each coverage group uses its own 1% budget. The fully covered group has 52 snapshot-Helpful notes. [Coverage and timing results](report/depth2/september-rater-coverage.json)
+
 The graph consistently moves more notes that are Helpful in the snapshot toward the front of the queue. If raters work from that queue, their attention goes to those notes earlier. If that earlier exposure brings forward enough of the same votes for X's scorer to act, those notes could reach Helpful sooner. That depends on how raters allocate limited attention and whether they vote the same way after being redirected. Measuring the effect would require a live randomized experiment on X comparing queues and recording time to Helpful. This project had historical public data, not the ability to change the live queue.
 
 ## What the historical replay measures
