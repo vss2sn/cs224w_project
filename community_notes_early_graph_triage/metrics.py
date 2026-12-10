@@ -7,9 +7,9 @@ matching the proposal's budgets of 1–10%.
 Two average-precision numbers are reported because they answer different
 questions:
 
-- ``auprc_labeled`` ranks only positives against negatives (never shown, and
-  the current status is Not Helpful). Dropped, returned, and still-unresolved
-  notes are left out of this list.
+- ``auprc_labeled`` ranks positives against notes whose snapshot status is Not
+  Helpful and whose history has no recorded Helpful status. Dropped, returned,
+  and still-unresolved notes are left out of this list.
 - ``auprc_pool`` ranks the whole pool and treats every non-positive as 0. The
   base rate is the share of the pool that ends Helpful.
 
@@ -26,7 +26,6 @@ Community Notes id encodes creation time.
 from __future__ import annotations
 
 import hashlib
-import json
 import math
 import subprocess
 from pathlib import Path
@@ -35,6 +34,7 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import average_precision_score
 
+from community_notes_early_graph_triage.data.identity import write_record
 from community_notes_early_graph_triage.data.labels import NEGATIVE, POSITIVE
 
 POOL_FRACTIONS = (0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.10)
@@ -93,8 +93,7 @@ def _jsonable(value):
 
 
 def write_json(path: Path, payload: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(_jsonable(payload), indent=2) + "\n")
+    write_record(path, _jsonable(payload))
 
 
 def rating_count_bin(counts: np.ndarray) -> np.ndarray:
@@ -137,6 +136,8 @@ def tie_capture(scores: np.ndarray, y_true: np.ndarray, k: int) -> dict:
     The min and max are the worst and best subsets of that same tie.
     """
     scores = np.asarray(scores, dtype=np.float64)
+    if not np.isfinite(scores).all():
+        raise ValueError("ranking scores must be finite")
     y_true = np.asarray(y_true).astype(np.int8)
     k = min(int(k), len(scores))
     if k <= 0:
@@ -388,6 +389,7 @@ def code_provenance(
     hops: int | None = None,
     width: int | None = None,
     batch_size: int | None = None,
+    adam_lr: float | None = None,
     include_run: bool = False,
     inputs: dict | None = None,
 ) -> dict:
@@ -414,7 +416,7 @@ def code_provenance(
         "git_head": head.stdout.strip() if head.returncode == 0 else None,
         "cn_sha256": digest.hexdigest(),
         "seed": SEED,
-        "adam_lr": ADAM_LR,
+        "adam_lr": ADAM_LR if adam_lr is None else float(adam_lr),
         "encoder_width": ENCODER_WIDTH,
         "encoder_hops": ENCODER_HOPS,
         "encoder_steps": ENCODER_STEPS,

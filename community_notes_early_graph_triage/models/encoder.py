@@ -16,12 +16,31 @@ from community_notes_early_graph_triage.config import ENCODER_HOPS, ENCODER_WIDT
 from community_notes_early_graph_triage.models.conv import OrderedNoteConv
 
 
+def build_score_mlp(in_features: int, width: int, depth: int) -> nn.Sequential:
+    """Width-preserving ReLU stack with ``depth`` hidden layers, then a logit."""
+    if depth < 1:
+        raise ValueError("mlp_depth must be at least 1")
+    layers: list[nn.Module] = [nn.Linear(in_features, width), nn.ReLU()]
+    for _ in range(depth - 1):
+        layers.extend([nn.Linear(width, width), nn.ReLU()])
+    layers.append(nn.Linear(width, 1))
+    return nn.Sequential(*layers)
+
+
 class TypedEncoder(nn.Module):
-    def __init__(self, n_raters: int, width: int = ENCODER_WIDTH, n_features: int = 2, age_hours: float | None = None):
+    def __init__(
+        self,
+        n_raters: int,
+        width: int = ENCODER_WIDTH,
+        n_features: int = 2,
+        age_hours: float | None = None,
+        mlp_depth: int = 1,
+    ):
         super().__init__()
         if width != ENCODER_WIDTH or ENCODER_HOPS != 1:
             raise ValueError("encoder width and hop count are fixed in community_notes_early_graph_triage.config and are not a search")
         self.age_hours = None if age_hours is None else float(age_hours)
+        self.mlp_depth = int(mlp_depth)
         if self.age_hours is not None:
             n_features += 1
         self.rater = nn.Embedding(n_raters, width)
@@ -31,11 +50,7 @@ class TypedEncoder(nn.Module):
         # proposal is a free note id, and this model has none, so that term is
         # absent. A coefficient on it would multiply zero and would not train.
         self.beta = nn.Parameter(torch.empty(1))
-        self.mlp = nn.Sequential(
-            nn.Linear(width + n_features, width),
-            nn.ReLU(),
-            nn.Linear(width, 1),
-        )
+        self.mlp = build_score_mlp(width + n_features, width, self.mlp_depth)
         self.initialize()
 
     def initialize(self) -> None:

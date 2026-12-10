@@ -65,6 +65,16 @@ def test_full_release_clock_can_recover_after_early_failure(tmp_path, monkeypatc
     assert pd.read_parquet(tmp_path / "errors.parquet")["rating_ms"].isna().all()
 
 
+def test_unknown_helpfulness_is_counted_without_changing_clock_validation(tmp_path, monkeypatch):
+    unknown = _chunk([99, 150, 201])
+    unknown[HELPFULNESS_COL] = "UNKNOWN_VOTE"
+    report = _stream(tmp_path, monkeypatch, [[_chunk([101] * 1000), unknown]])
+    assert report["matched_for_gate"] == 1003
+    assert report["unknown_helpfulness_joined"] == 3
+    assert report["unknown_helpfulness_dropped"] == 1
+    assert report["rows"] == 1000
+
+
 @pytest.mark.parametrize(("size", "stop", "message"), [(999, 404, "stop_small_sample"), (1000, 403, "HTTP 403")])
 def test_full_release_clock_requires_minimum_and_release_end(tmp_path, monkeypatch, size, stop, message):
     with pytest.raises(SystemExit, match=message):

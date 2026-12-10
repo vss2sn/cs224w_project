@@ -111,6 +111,7 @@ def test_fit_runs_each_regime_on_a_small_graph(monkeypatch, batch_size):
     )
     assert [record["step"] for record in fitted["dev_loss"]] == [1, 2]
     assert fitted["batch_size"] == batch_size
+    assert fitted["step_unit"] == ("optimizer_step" if batch_size is None else "epoch")
 
 
 def test_oom_probe_uses_compact_training_neighbors_after_full_attempt(monkeypatch):

@@ -21,11 +21,12 @@ from community_notes_early_graph_triage.report.assemble import dropped_counts, m
 from community_notes_early_graph_triage.report.camps import camps
 from community_notes_early_graph_triage.study.fit import _load, _prepare, fit_steps, score_holdout
 from community_notes_early_graph_triage.study.run_queue import run_factors, score_baselines
+from community_notes_early_graph_triage.study.signatures import graph_signature
 from community_notes_early_graph_triage.study.smoke import main as smoke
 
 WINDOW = "2026-07-01"
 CUTOFF = 12
-VOLATILE = {"git_head", "cn_sha256", "run_signature", "wall_seconds", "peak_rss_kb", "peak_gpu_bytes"}
+VOLATILE = {"git_head", "cn_sha256", "run_signature", "artifact_sha256", "wall_seconds", "peak_rss_kb", "peak_gpu_bytes"}
 
 
 def fixture(destination: Path) -> None:
@@ -78,7 +79,8 @@ def fixture(destination: Path) -> None:
 
 
 def december(previous_results: Path) -> None:
-    data, note_ids, pool = _load(graph_dir(WINDOW, CUTOFF))
+    data_dir = graph_dir(WINDOW, CUTOFF)
+    data, note_ids, pool = _load(data_dir)
     sep = ms("2026-09-01")
     _, fit_degree, loss_degree, _, _ = _prepare(data, pool, note_ids, sep)
     selection = json.loads((previous_results / "selection_R.json").read_text())
@@ -97,6 +99,7 @@ def december(previous_results: Path) -> None:
             "state_dict": state, "steps": checkpoint["steps"], "seed": checkpoint["seed"],
             "batch_size": None, "wall_seconds": 0.0, "peak_rss_kb": 0, "peak_gpu_bytes": 0,
             "train_before_ms": sep,
+            "graph_signature": graph_signature(data_dir),
         }, sep, result_dir(WINDOW, CUTOFF) / name / "seed_0.json")
 
 

@@ -647,8 +647,10 @@ def test_saved_scores_gain_rating_count_bins_without_a_refit(tmp_path, monkeypat
         "community_notes_early_graph_triage.study.baseline_runs._data",
         lambda window, cutoff: data_dir,
     )
-    assert fill_saved_score_bins(tmp_path / "results") == 1
+    assert fill_saved_score_bins(tmp_path / "results") == 0
+    assert fill_saved_score_bins(tmp_path / "results", allow_unsigned=True) == 1
     saved = json.loads(metrics.read_text())
     assert saved["at_frac"]["0.01"]["recall"] == 0.25
     assert set(saved["by_rating_count"]) == {"0", "2-4"}
+    assert saved["allow_unsigned_inputs"] is True
     assert fill_saved_score_bins(tmp_path / "results") == 0

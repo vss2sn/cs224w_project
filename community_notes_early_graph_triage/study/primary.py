@@ -17,7 +17,7 @@ from community_notes_early_graph_triage.study.graph_training import loss_tensors
 from community_notes_early_graph_triage.paths import graph_dir, result_dir
 from community_notes_early_graph_triage.paths import ms as _ms
 from community_notes_early_graph_triage.models.heads import CountMeanHead
-from community_notes_early_graph_triage.metrics import write_json
+from community_notes_early_graph_triage.study.runtime import step_unit
 from community_notes_early_graph_triage.study.signatures import graph_signature, load_selection, publish_selection, run_signature
 
 
@@ -51,12 +51,11 @@ def main() -> None:
         payload = {"status": "not run", "blocker": MEMORY_BLOCKER, "batch_size": 1}
         publish_selection(selection_path, payload, selection_key)
         for name in factories:
-            activate_run(out_root / name, run_signature(graph, name, status="not run", blocker=MEMORY_BLOCKER))
-            write_json(out_root / name / "summary.json", payload)
+            signature = run_signature(graph, name, status="not run", blocker=MEMORY_BLOCKER)
+            activate_run(out_root / name, signature, summary=payload)
 
     if previous is not None and previous.get("status") == "not run":
-        blocked()
-        return
+        previous = None
     try:
         batch = previous["batch_size"] if previous is not None else choose_batch_size(
             factories["G"], data, *_prepare(data, pool, note_ids, SEP),
@@ -93,6 +92,7 @@ def main() -> None:
             "method": "G",
             "regime": "full_graph" if batch is None else "neighborhood_batch",
             "batch_size": batch,
+            "step_unit": step_unit(batch),
             "cap": cap,
             "frozen_steps": chosen,
             "august_losses": histories,
@@ -139,6 +139,7 @@ def main() -> None:
                 "max": float(values.max()),
                 "frozen_steps": chosen,
                 "batch_size": batch,
+                "step_unit": step_unit(batch),
             })
 
     try:

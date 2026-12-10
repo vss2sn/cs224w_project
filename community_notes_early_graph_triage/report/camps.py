@@ -10,16 +10,19 @@ sensitivity.
 
 from __future__ import annotations
 
+from itertools import chain
+
 import numpy as np
 import pandas as pd
 
 from community_notes_early_graph_triage.data.graph_files import holdout_frame, load_cutoff, rating_edges
-from community_notes_early_graph_triage.data.score_files import load_aligned_scores
+from community_notes_early_graph_triage.data.identity import file_digest
 from community_notes_early_graph_triage.models.factors import align_factors, camp_labels, coverage_values
-from community_notes_early_graph_triage.metrics import SCORER_STATUS, outcome_targets, tie_capture, write_json
+from community_notes_early_graph_triage.metrics import SCORER_STATUS, outcome_targets, tie_capture
 from community_notes_early_graph_triage.paths import graph_dir, ms, result_dir
-from community_notes_early_graph_triage.report.assemble import BASELINE_METHODS, SCORE_SEEDS, _completed_scores
-from community_notes_early_graph_triage.study.artifacts import completed_result
+from community_notes_early_graph_triage.report.assemble import (
+    BASELINE_METHODS, SCORE_SEEDS, _completed_scores, publish_assembly, read_assembly_input,
+)
 from community_notes_early_graph_triage.study.signatures import graph_signature
 
 
@@ -146,18 +149,33 @@ def _grid(cells: list[list], diagonal_pairs: list[tuple[int, int]] | None = None
     }
 
 
-def camps(window: str = "2026-07-01", cutoff: int = 12, dev_start: str | None = "2026-08-01", dev_end: str | None = "2026-09-01", factor_window: str | None = None) -> None:
+def _partition_fits(root, graph, allow_unsigned):
+    for seed in SCORE_SEEDS:
+        report = root / f"seed_{seed}.json"
+        path = root / f"seed_{seed}_factors.npz"
+        # A published fit can partition notes even if its score parquet is missing.
+        fit = read_assembly_input(
+            report, path, graph=graph, allow_unsigned=allow_unsigned,
+            reader=lambda _: (_load_fit(path), file_digest(path)),
+        )
+        if fit is not None:
+            yield seed, fit
+
+
+def camps(
+    window: str = "2026-07-01", cutoff: int = 12, dev_start: str | None = "2026-08-01",
+    dev_end: str | None = "2026-09-01", factor_window: str | None = None, *, allow_unsigned: bool = False,
+) -> None:
     factor_window = factor_window or window
     data_dir = graph_dir(window, cutoff)
+    graph = graph_signature(data_dir)
     root = result_dir(window, cutoff)
     factor_root = result_dir(factor_window, cutoff) / "rank2"
-    factor_graph = graph_signature(graph_dir(factor_window, cutoff))
-    factor_paths = {}
-    for seed in SCORE_SEEDS:
-        path = factor_root / f"seed_{seed}_factors.npz"
-        # A published fit can partition notes even if its score parquet is missing.
-        if completed_result(factor_root / f"seed_{seed}.json", path, graph=factor_graph) is not None:
-            factor_paths[seed] = path
+    factor_data = graph_dir(factor_window, cutoff)
+    factor_graph = graph if factor_data == data_dir else graph_signature(factor_data)
+    graphs = {data_dir: graph, factor_data: factor_graph}
+    fits = _partition_fits(factor_root, factor_graph, allow_unsigned)
+    first_fit = next(fits, None)
     methods = ["newest", "count", "mean", "rank1", "rank2", "rank2_spread", "qsmf", "G", "H", "C", "R"]
     population = {"holdout": {}, "dev": {}}
     coverage = {}
@@ -171,11 +189,11 @@ def camps(window: str = "2026-07-01", cutoff: int = 12, dev_start: str | None = 
         "coverage": coverage,
         "methods": {},
     }
-    if not factor_paths:
+    if first_fit is None:
         report["status"] = "not run"
         report["blocker"] = "no completed rank-2 factors"
         report["methods"] = {name: {"status": "not run", "n_present": 0} for name in methods}
-        write_json(root / "camps" / "summary.json", report)
+        publish_assembly(root / "camps" / "summary.json", report, graphs, allow_unsigned)
         print(f"camps {window} skipped; {report['blocker']}", flush=True)
         return
     data, note_ids, pool = load_cutoff(data_dir)
@@ -201,8 +219,9 @@ def camps(window: str = "2026-07-01", cutoff: int = 12, dev_start: str | None = 
         dev = pool.loc[(pool["created_ms"] >= ms(dev_start)) & (pool["created_ms"] < ms(dev_end))].reset_index(drop=True)
         dev_y = (dev["outcome"].to_numpy() == "positive").astype(np.int8)
         dev_graph = np.array([index[note_id] for note_id in dev["note_id"]], dtype=np.int64)
-    for seed, path in factor_paths.items():
-        fit = _load_fit(path)
+    partition_inputs = {}
+    for seed, (fit, digest) in chain((first_fit,), fits):
+        partition_inputs[seed] = digest
         labels, minima, defined = _assign(u, n, values, fit, n_raters, n_graph_notes, holdout_graph, map_to_factor)
         partitions.append(labels)
         population["holdout"][f"seed_{seed}"] = _population(labels, y)
@@ -217,15 +236,15 @@ def camps(window: str = "2026-07-01", cutoff: int = 12, dev_start: str | None = 
         print(f"camps {window} partition {seed}", flush=True)
         del fit
     camp_names = ("mixed", "one_camp", "unassigned")
-    partition_index = {seed: j for j, seed in enumerate(factor_paths)}
+    partition_index = {seed: j for j, seed in enumerate(partition_inputs)}
     for name in methods:
-        present = _completed_scores(root, name, window, cutoff)
+        present = _completed_scores(root, name, window, cutoff, holdout["note_id"], graph=graph, allow_unsigned=allow_unsigned)
         n_expected = 1 if name in BASELINE_METHODS else len(SCORE_SEEDS)
         if not present:
             report["methods"][name] = {"status": "not run", "n_present": 0}
             continue
         diagonal_pairs = [(i, partition_index[seed]) for i, seed in enumerate(present) if seed in partition_index]
-        score_rows = [load_aligned_scores(path, holdout["note_id"]) for path in present.values()]
+        score_rows = list(present.values())
         by_camp = {}
         for camp in camp_names:
             cells = []
@@ -253,9 +272,17 @@ def camps(window: str = "2026-07-01", cutoff: int = 12, dev_start: str | None = 
             method.update(
                 n_present=len(present),
                 method_seeds=list(present),  # None denotes a deterministic score.
-                partition_seeds=list(factor_paths),
+                partition_seeds=list(partition_inputs),
                 diagonal_seeds=[seed for seed in present if seed in partition_index],
             )
         report["methods"][name] = method
         print(f"camps {window} {name}", flush=True)
-    write_json(root / "camps" / "summary.json", report)
+    for seed, digest in partition_inputs.items():
+        path = factor_root / f"seed_{seed}_factors.npz"
+        current = read_assembly_input(
+            factor_root / f"seed_{seed}.json", path, graph=factor_graph, allow_unsigned=allow_unsigned,
+            reader=lambda _: file_digest(path),
+        )
+        if current != digest:
+            raise RuntimeError(f"camp partition changed during assembly: {path}")
+    publish_assembly(root / "camps" / "summary.json", report, graphs, allow_unsigned)

@@ -2,8 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from community_notes_early_graph_triage.report.assemble import _aligned
-from community_notes_early_graph_triage.report.camps import load_aligned_scores as _camp_scores
+from community_notes_early_graph_triage.data.score_files import load_aligned_scores as _aligned
 
 
 def _write_scores(tmp_path, note_ids, scores):
@@ -12,12 +11,11 @@ def _write_scores(tmp_path, note_ids, scores):
     return path
 
 
-@pytest.mark.parametrize("load_scores", [_aligned, _camp_scores])
-def test_aligned_rejects_missing_holdout_id(tmp_path, load_scores):
+def test_aligned_rejects_missing_holdout_id(tmp_path):
     path = _write_scores(tmp_path, ["1", "3"], [0.25, 0.75])
 
     with pytest.raises(ValueError, match=r"missing.*2") as exc:
-        load_scores(path, pd.Series([1, 2]))
+        _aligned(path, pd.Series([1, 2]))
 
     assert str(path) in str(exc.value)
 

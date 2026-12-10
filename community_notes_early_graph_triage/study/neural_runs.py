@@ -11,12 +11,12 @@ import torch
 from community_notes_early_graph_triage.config import results_root
 from community_notes_early_graph_triage.data.graph_files import load_cutoff as _load
 from community_notes_early_graph_triage.data.identity import cutoff_source
-from community_notes_early_graph_triage.metrics import code_provenance, write_json
+from community_notes_early_graph_triage.metrics import code_provenance
 from community_notes_early_graph_triage.models.encoder import TypedEncoder
 from community_notes_early_graph_triage.models.heads import CountMeanHead, ExtraFeatures
 from community_notes_early_graph_triage.models.relational import RelationalEncoder
 from community_notes_early_graph_triage.paths import graph_dir as _data, ms as _ms, result_dir as _out
-from community_notes_early_graph_triage.study.artifacts import activate_run, scored_result
+from community_notes_early_graph_triage.study.artifacts import activate_run, scored_result, write_run_summary
 from community_notes_early_graph_triage.study.baseline_runs import score_baselines
 from community_notes_early_graph_triage.study.factor_runs import run_factors
 from community_notes_early_graph_triage.study.fit import (
@@ -25,7 +25,7 @@ from community_notes_early_graph_triage.study.fit import (
 )
 from community_notes_early_graph_triage.study.graph_training import loss_tensors
 from community_notes_early_graph_triage.study.runtime import (
-    NEURAL_LIMIT_S, recall_at_one_percent, record_timing_stop, summarize_seeds,
+    NEURAL_LIMIT_S, recall_at_one_percent, record_timing_stop, step_unit, summarize_seeds,
 )
 from community_notes_early_graph_triage.study.signatures import (
     RELATIONAL_CONFIGS, graph_signature, load_selection, model_signature, publish_selection, require_selection, run_signature,
@@ -88,8 +88,11 @@ def _refit_family(
             else:
                 attempt.after_publish.append(stop)
             break
-    write = write_json if attempt is None else attempt.write_json
-    write(out_dir / "summary.json", summarize_seeds(recalls, metric="recall_at_0.01", frozen_steps=steps, batch_size=batch))
+    summary = summarize_seeds(recalls, metric="recall_at_0.01", frozen_steps=steps, batch_size=batch)
+    if attempt is None:
+        write_run_summary(out_dir, summary, signature)
+    else:
+        attempt.write_json(out_dir / "summary.json", summary)
 
 
 def _refit_frozen(data_dir, out_dir, factory, steps, fit_before, score_from, batch, seeds, family, limit):
@@ -106,8 +109,8 @@ def _refit_frozen(data_dir, out_dir, factory, steps, fit_before, score_from, bat
         return
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
-    activate_run(out_dir, run_signature(graph_signature(data_dir), family, status="not run", blocker="inherited CUDA regime"))
-    write_json(out_dir / "summary.json", {
+    signature = run_signature(graph_signature(data_dir), family, status="not run", blocker="inherited CUDA regime")
+    activate_run(out_dir, signature, summary={
         "status": "not run", "blocker": "CUDA out of memory in inherited regime", "batch_size": batch,
     })
 
@@ -124,18 +127,19 @@ def run_relational(window: str = "2026-07-01") -> None:
     selection_path = results_root() / "selection_R.json"
     selection_key = run_signature(graph_signature(data_dir), "relational-selection", configs=configs)
     previous = load_selection(selection_path, selection_key)
+    if previous is not None and previous.get("blocker") == MEMORY_BLOCKER:
+        previous = None
 
     def blocked():
         payload = {"status": "not run", "blocker": MEMORY_BLOCKER, "batch_size": 1}
         publish_selection(selection_path, payload, selection_key)
         for name in ("R", "untyped"):
-            activate_run(out / name, run_signature(selection_key, name, status="not run"))
-            write_json(out / name / "summary.json", payload)
+            activate_run(out / name, run_signature(selection_key, name, status="not run"), summary=payload)
 
     if previous is not None and previous.get("status") == "not run":
         for name in ("R", "untyped"):
-            activate_run(out / name, run_signature(selection_key, name, status="not run"))
-            write_json(out / name / "summary.json", {"status": "not run", "blocker": previous.get("blocker", "R selection")})
+            payload = {"status": "not run", "blocker": previous.get("blocker", "R selection")}
+            activate_run(out / name, run_signature(selection_key, name, status="not run"), summary=payload)
         return
     largest_batch = min(INITIAL_NOTE_BATCH, len(loss_tensors(pool, note_ids, created_before_ms=sep)[0]))
     try:
@@ -196,6 +200,7 @@ def run_relational(window: str = "2026-07-01") -> None:
             "august_loss": loss,
             "regime": "full_graph" if batch is None else "neighborhood_batch",
             "batch_size": batch,
+            "step_unit": step_unit(batch),
             "cap": cap,
             "candidates": [{"loss": item[0], "steps": item[1], "hops": item[2], "width": item[3]} for item in best],
             "histories": histories,
@@ -247,8 +252,9 @@ def run_cutoff_refits(with_factors: bool = True) -> None:
         out = _out("2026-07-01", cutoff)
         if blocked:
             for name in ("G", "H", "ageG"):
-                activate_run(out / name, run_signature(selection_key, f"cutoff{cutoff}-{name}", status="not run"))
-                write_json(out / name / "summary.json", {"status": "not run", "blocker": selection.get("blocker", "G selection")})
+                signature = run_signature(selection_key, f"cutoff{cutoff}-{name}", status="not run")
+                payload = {"status": "not run", "blocker": selection.get("blocker", "G selection")}
+                activate_run(out / name, signature, summary=payload)
         else:
             data, _note_ids, _pool = _load(data_dir)
             n_raters = int(data["rater"].num_nodes)
@@ -267,8 +273,7 @@ def run_cutoff_refits(with_factors: bool = True) -> None:
             run_factors("2026-07-01", cutoff, "2026-09-01", extras=False)
     if blocked:
         age_folder = _out("2026-07-01", 12) / "ageG"
-        activate_run(age_folder, run_signature(selection_key, "cutoff12-ageG", status="not run"))
-        write_json(age_folder / "summary.json", {
+        activate_run(age_folder, run_signature(selection_key, "cutoff12-ageG", status="not run"), summary={
             "status": "not run", "blocker": selection.get("blocker", "G selection"),
         })
         return
@@ -309,8 +314,7 @@ def run_month(window: str, select_fit_before: str, select_eval_from: str, select
         payload = {"status": "not run", "blocker": MEMORY_BLOCKER, "batch_size": 1}
         publish_selection(selection_path, payload, selection_key)
         for name in ("G", "H"):
-            activate_run(out / name, run_signature(selection_key, f"{window}-{name}", status="not run"))
-            write_json(out / name / "summary.json", payload)
+            activate_run(out / name, run_signature(selection_key, f"{window}-{name}", status="not run"), summary=payload)
 
     def select(batch, attempt):
         if previous is not None and not attempt.restarting:
@@ -327,7 +331,7 @@ def run_month(window: str, select_fit_before: str, select_eval_from: str, select
         _loss, steps = best_step(histories)
         selection = {
             "frozen_steps": steps, "regime": "full_graph" if batch is None else "neighborhood_batch",
-            "batch_size": batch, "cap": cap, "august_losses": histories, "n_raters": n_raters,
+            "batch_size": batch, "step_unit": step_unit(batch), "cap": cap, "august_losses": histories, "n_raters": n_raters,
         }
         attempt.write_json(selection_path, {**selection, "run_signature": selection_key})
         print(f"{window} selected {steps}", flush=True)
@@ -347,16 +351,15 @@ def run_month(window: str, select_fit_before: str, select_eval_from: str, select
                 family, NEURAL_LIMIT_S, attempt=attempt, reuse=previous is not None, keys=keys,
             )
 
-    if previous is None or previous.get("status") != "not run":
-        try:
-            batch = previous["batch_size"] if previous is not None else choose_batch_size(
-                lambda: TypedEncoder(n_raters), data, *_prepare(data, pool, note_ids, fit_before), device,
-            )
-            del data
-            retry_family(results_root(), batch, largest_batch, run)
-        except NoFittingBatch:
-            blocked()
-    else:
+    if previous is not None and previous.get("status") == "not run":
+        previous = None
+    try:
+        batch = previous["batch_size"] if previous is not None else choose_batch_size(
+            lambda: TypedEncoder(n_raters), data, *_prepare(data, pool, note_ids, fit_before), device,
+        )
+        del data
+        retry_family(results_root(), batch, largest_batch, run)
+    except NoFittingBatch:
         blocked()
     score_baselines(window, 12)
     if with_factors:

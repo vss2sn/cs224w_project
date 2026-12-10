@@ -21,11 +21,12 @@ from community_notes_early_graph_triage.data.graph_files import (
     RELATION_VALUES, load_cutoff as _load, load_graph, rating_edges as _edges,
 )
 from community_notes_early_graph_triage.data.identity import CUTOFF_RECORD, cutoff_files, file_digest, read_record, write_record
-from community_notes_early_graph_triage.metrics import write_json
 from community_notes_early_graph_triage.models.encoder import TypedEncoder
 from community_notes_early_graph_triage.models.heads import CountMeanHead
 from community_notes_early_graph_triage.paths import graph_dir as _data, ms as _ms, result_dir as _out
-from community_notes_early_graph_triage.study.artifacts import activate_run, scored_result
+from community_notes_early_graph_triage.study.artifacts import (
+    FitSource, activate_run, invalidate_result, scored_result, write_run_summary,
+)
 from community_notes_early_graph_triage.study.baseline_runs import score_baselines
 from community_notes_early_graph_triage.study.fit import _prepare, score_holdout
 from community_notes_early_graph_triage.study.runtime import peak_memory, summarize_seeds
@@ -120,15 +121,39 @@ def _recover_remap(directory: Path) -> dict:
     journal = directory / OCTOBER_JOURNAL
     receipt = directory / CUTOFF_RECORD
     record = read_record(receipt)
+    journal_record = read_remap_report(journal)
+    pending = journal_record if journal_record and journal_record.get("remap_status") == "pending" else None
+    remap_files = (pending or {}).get("remap_files", {})
+    if receipt.exists():
+        expected = (record or {}).get("files")
+        actual = cutoff_files(directory, require=False)
+        mutable = {graph_path.name, map_path.name}
+        if (
+            not isinstance(expected, dict)
+            or expected.keys() != (actual.keys() | mutable)
+            or any(actual.get(name) != expected[name] for name in expected.keys() - mutable)
+            or (pending is None and actual != expected)
+            or (remap_files and any(
+                actual.get(name) not in (expected[name], remap_files.get(name)) for name in mutable
+            ))
+        ):
+            raise RuntimeError(f"October cutoff artifacts do not match their receipt; rerun build_windows ({directory})")
     july_graph = _data("2026-07-01", 12) / "hetero_graph.pt"
     july_hash = file_digest(july_graph) if july_graph.is_file() else None
+    remapped_from = (pending or {}).get("july_graph_sha256") or (record or {}).get("october_july_graph_sha256")
+    if remapped_from is not None and remapped_from != july_hash and (pending is None or july_hash is not None):
+        raise RuntimeError("July graph changed after the October remap; rebuild the October cutoff with build_windows")
 
     active = _read_graph_file(graph_path)
     active_ids = _graph_rater_ids(active) if active is not None else []
     replace_graph = OCTOBER_SENTINEL not in active_ids
     write_graph_stage = False
     if replace_graph:
-        staged = _read_graph_file(graph_stage)
+        staged = None
+        if record is None or (pending is not None and (
+            not remap_files or (graph_stage.is_file() and file_digest(graph_stage) == remap_files.get(graph_path.name))
+        )):
+            staged = _read_graph_file(graph_stage)
         # A legacy writer could crash during staging. Only a usable remapped
         # graph for this window is eligible for publication.
         if staged is not None:
@@ -153,8 +178,7 @@ def _recover_remap(directory: Path) -> dict:
     rater_ids = _graph_rater_ids(blob)
     report = _coverage(blob, len(rater_ids) - 1)
     replace_map = read_rater_map(map_path) != rater_ids
-    if replace_graph or replace_map or graph_stage.exists() or map_stage.exists() or read_remap_report(journal) != report:
-        _atomic_report(journal, {**report, "remap_status": "pending"})
+    if replace_graph or replace_map or graph_stage.exists() or map_stage.exists() or journal_record != report:
         with TemporaryDirectory(dir=directory, prefix=".october-remap-") as tmp:
             staged_dir = Path(tmp)
             if write_graph_stage:
@@ -165,6 +189,14 @@ def _recover_remap(directory: Path) -> dict:
                 path = staged_dir / map_stage.name
                 pd.DataFrame({"rater_id": rater_ids}).to_parquet(path, index=False)
                 os.replace(path, map_stage)
+        new_hashes = {
+            graph_path.name: file_digest(graph_stage if replace_graph else graph_path),
+            map_path.name: file_digest(map_stage if replace_map else map_path),
+        }
+        remapped_from = remapped_from or july_hash
+        _atomic_report(journal, {
+            **report, "remap_status": "pending", "remap_files": new_hashes, "july_graph_sha256": remapped_from,
+        })
         if replace_graph:
             os.replace(graph_stage, graph_path)
         if replace_map:
@@ -173,12 +205,10 @@ def _recover_remap(directory: Path) -> dict:
         map_stage.unlink(missing_ok=True)
         if record is not None:
             write_record(receipt, {
-                **record, "files": cutoff_files(directory, require=False),
-                "october_july_graph_sha256": record.get("october_july_graph_sha256", july_hash),
+                **record, "files": {**record["files"], **new_hashes},
+                "october_july_graph_sha256": remapped_from,
             })
         _atomic_report(journal, report)
-    if record and record.get("october_july_graph_sha256") not in (None, july_hash):
-        raise RuntimeError("July graph changed after the October remap; rebuild the October cutoff with build_windows")
     if write_graph_stage:
         print(f"october july-august rater fraction {report['july_august_rater_fraction']}", flush=True)
     return report
@@ -228,16 +258,21 @@ def score_october() -> None:
         recalls = []
         for seed in range(5):
             source = _out("2026-07-01", 12) / name / f"seed_{seed}.pt"
-            source_report = scored_result(source.with_suffix(".json"), source)
-            if source_report is None or source_report.get("graph_signature") != july_graph:
-                continue
-            dependency = file_digest(source)
             destination = out / name / f"seed_{seed}.json"
+            fit_source = FitSource(source.with_suffix(".json"), source, july_graph)
+            dependency = fit_source.digest()
+            if dependency is None:
+                invalidate_result(destination, signature)
+                continue
             report = scored_result(destination, destination.with_suffix(".pt"), signature=signature, dependency=dependency)
             if report is not None:
                 recalls.append(report["holdout"]["at_frac"]["0.01"]["recall"])
                 continue
-            blob = torch.load(source, weights_only=False)
+            loaded = fit_source.read(lambda path: (file_digest(path), torch.load(path, weights_only=True, map_location="cpu")))
+            if loaded is None:
+                invalidate_result(destination, signature)
+                continue
+            dependency, blob = loaded
             model = build(blob["state_dict"]).to(device)
             fitted = {
                 "seed": seed,
@@ -259,11 +294,14 @@ def score_october() -> None:
                 "dependency_signature": dependency,
                 "run_signature": signature,
             }
+            if "step_unit" in blob:
+                fitted["step_unit"] = blob["step_unit"]
             report = score_holdout(fitted, _ms("2026-10-01"), destination)
             recalls.append(report["holdout"]["at_frac"]["0.01"]["recall"])
             print(f"october {name} seed {seed} recall@1% {recalls[-1]}", flush=True)
             del model
-        write_json(out / name / "summary.json", summarize_seeds(recalls, metric="recall_at_0.01", source="july-august refit", **coverage))
+        summary = summarize_seeds(recalls, metric="recall_at_0.01", source="july-august refit", **coverage)
+        write_run_summary(out / name, summary, signature)
 
 
 def _october_encoder(state, rows: list[int]):

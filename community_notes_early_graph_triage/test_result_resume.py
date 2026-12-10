@@ -1,10 +1,13 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+
 import numpy as np
 import pandas as pd
 import pytest
 import torch
 
 from community_notes_early_graph_triage.study import neural_runs
-from community_notes_early_graph_triage.study.artifacts import publish_scored_result, scored_result
+from community_notes_early_graph_triage.study.artifacts import activate_run, publish_scored_result, scored_result
 
 
 @pytest.mark.parametrize("suffix", [".pt", "_params.npz"])
@@ -33,12 +36,56 @@ def test_result_is_only_reusable_after_all_artifacts_are_published(tmp_path, suf
             np.savez_compressed(path, seed=[0])
 
     publish_scored_result(report, {"seed": 0}, ids, scores, (companion, finish))
-    assert scored_result(report, companion) == {"seed": 0}
+    finished = scored_result(report, companion)
+    assert finished["seed"] == 0
+    assert set(finished["artifact_sha256"]) == {report.with_suffix(".parquet").name, companion.name}
     pd.testing.assert_frame_equal(
         pd.read_parquet(report.with_suffix(".parquet")), pd.DataFrame({"note_id": ids, "score": scores}),
     )
-    report.with_suffix(".parquet").write_bytes(b"partial parquet")
+    pd.DataFrame({"note_id": ids, "score": [0.6, 0.4]}).to_parquet(report.with_suffix(".parquet"), index=False)
     assert scored_result(report, companion) is None
+
+
+def test_concurrent_publishers_cannot_mix_score_bundles(tmp_path):
+    path = tmp_path / "seed_0.json"
+    checkpoint = path.with_suffix(".pt")
+    first_has_scores, second_started, second_activated, finish_first = (Event() for _ in range(4))
+
+    def write_first_checkpoint(output):
+        first_has_scores.set()
+        assert finish_first.wait(timeout=5)
+        torch.save({"run": "first"}, output)
+
+    def first():
+        activate_run(tmp_path, "first")
+        publish_scored_result(
+            path, {"run": "first"}, pd.Series(["one"]), [0.1],
+            (checkpoint, write_first_checkpoint), signature="first",
+        )
+
+    def second():
+        second_started.set()
+        activate_run(tmp_path, "second")
+        second_activated.set()
+        publish_scored_result(
+            path, {"run": "second"}, pd.Series(["one"]), [0.9],
+            (checkpoint, lambda output: torch.save({"run": "second"}, output)), signature="second",
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        pending_first = workers.submit(first)
+        assert first_has_scores.wait(timeout=5)
+        pending_second = workers.submit(second)
+        try:
+            assert second_started.wait(timeout=5)
+            assert not second_activated.wait(timeout=0.1)
+        finally:
+            finish_first.set()
+        pending_first.result(timeout=5)
+        pending_second.result(timeout=5)
+    assert scored_result(path, checkpoint, signature="second")["run"] == "second"
+    assert torch.load(checkpoint, weights_only=True)["run"] == "second"
+    assert pd.read_parquet(path.with_suffix(".parquet"))["score"].tolist() == [0.9]
 
 
 def test_refit_resumes_a_partial_seed_without_changing_the_timing_gate(tmp_path, monkeypatch):
@@ -56,7 +103,7 @@ def test_refit_resumes_a_partial_seed_without_changing_the_timing_gate(tmp_path,
     def score(fitted, _holdout_ms, path):
         seed = fitted["seed"]
         publish_scored_result(
-            path, report, pd.Series(["one"]), [float(seed)],
+            path, dict(report), pd.Series(["one"]), [float(seed)],
             (path.with_suffix(".pt"), lambda output: torch.save({"seed": seed}, output)),
             signature=fitted["run_signature"], graph=fitted["graph_signature"],
         )
@@ -68,7 +115,8 @@ def test_refit_resumes_a_partial_seed_without_changing_the_timing_gate(tmp_path,
     monkeypatch.setattr(neural_runs.time, "perf_counter", lambda: next(clock))
     neural_runs._refit_family(tmp_path, destination, object, 1, 1, 2, None, range(3), "G", 1.0)
     assert fit_seeds == [0, 1]
-    assert scored_result(destination / "seed_0.json", destination / "seed_0.pt") == report
+    saved = scored_result(destination / "seed_0.json", destination / "seed_0.pt")
+    assert saved["holdout"] == report["holdout"]
     assert not (destination / "seed_2.json").exists()
     assert (tmp_path / "timing.json").is_file()
 

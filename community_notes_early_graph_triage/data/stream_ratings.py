@@ -1,4 +1,7 @@
-"""Censor the public ratings shards at each note's 12-hour cutoff.
+"""Censor public ratings at the cutoff supplied for each note.
+
+The December archive supplies a 48-hour cutoff. Window builders apply
+each experiment's cutoff again before keeping the latest rating per pair.
 
 The rating clock is `createdAtMillis`. The public guide describes that column
 as the note's creation time, and the file has no second timestamp. The clock
@@ -251,7 +254,8 @@ def prepare_chunk(chunk: pd.DataFrame, window: pd.DataFrame) -> tuple[pd.DataFra
     n_equal = int(equal_mask.sum())
     n_earlier = int(earlier_mask.sum())
     n_invalid = int(invalid.sum())
-    known = joined.loc[later_mask & joined["helpfulness"].isin(HELPFULNESS_CODE)]
+    known_helpfulness = joined["helpfulness"].isin(HELPFULNESS_CODE)
+    known = joined.loc[later_mask & known_helpfulness]
     kept, _n_clock = censor_joined(known)
     columns = ["note_id", "rater_id", "rating_ms", "helpfulness", *TAG_COLUMNS]
     errors = joined.loc[equal_mask | earlier_mask | invalid, ["note_id", "rater_id", "rating_ms_raw", "rating_ms", "created_ms"]]
@@ -264,6 +268,10 @@ def prepare_chunk(chunk: pd.DataFrame, window: pd.DataFrame) -> tuple[pd.DataFra
         "strictly_later": n_later,
         "clock_errors": n_equal + n_earlier + n_invalid,
         "clock_error_rows": errors,
+        "unknown_helpfulness_joined": int((~known_helpfulness).sum()),
+        "unknown_helpfulness_pre_cutoff": int(
+            (later_mask & ~known_helpfulness & (joined["rating_ms"] <= joined["cutoff_ms"])).sum()
+        ),
         "comparable_rows": int(len(comparable)),
     }
 
@@ -460,6 +468,8 @@ def _stream_ratings(
     earlier = 0
     invalid = 0
     clock_errors = 0
+    unknown_helpfulness_joined = 0
+    unknown_helpfulness_pre_cutoff = 0
     skipped_lines = 0
     shards = []
     logged_sample = False
@@ -509,6 +519,8 @@ def _stream_ratings(
                         f"earlier {earlier} invalid {invalid} provisional {sample}"
                     )
                 clock_errors += counts["clock_errors"]
+                unknown_helpfulness_joined += counts["unknown_helpfulness_joined"]
+                unknown_helpfulness_pre_cutoff += counts["unknown_helpfulness_pre_cutoff"]
                 error_rows = counts["clock_error_rows"]
                 if errors is not None and len(error_rows):
                     error_table = pa.Table.from_pandas(error_rows, schema=ERROR_SCHEMA, preserve_index=False)
@@ -572,6 +584,8 @@ def _stream_ratings(
         "invalid": invalid,
         "clock_gate": decision,
         "clock_errors_dropped": clock_errors,
+        "unknown_helpfulness_joined": unknown_helpfulness_joined,
+        "unknown_helpfulness_dropped": unknown_helpfulness_pre_cutoff,
         "malformed_lines_skipped": skipped_lines,
         "rows": n_rows,
     }

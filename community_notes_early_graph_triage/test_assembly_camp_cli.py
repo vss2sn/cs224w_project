@@ -33,3 +33,11 @@ def test_assemble_camp_cli_rejects_unknown_selector(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["assemble", "camps", "typo"])
     with pytest.raises(SystemExit, match=r"usage: assemble camps \[all\]"):
         assemble.main()
+
+
+def test_assemble_accepts_explicit_historical_mode(monkeypatch):
+    seen = []
+    monkeypatch.setattr(camps, "camps", lambda **kwargs: seen.append(kwargs))
+    monkeypatch.setattr(sys, "argv", ["assemble", "camps", "--allow-unsigned"])
+    assemble.main()
+    assert seen == [{"allow_unsigned": True}]

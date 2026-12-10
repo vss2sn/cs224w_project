@@ -11,8 +11,9 @@ raters' training neighbors.
 from __future__ import annotations
 
 import os
+import shutil
 import time
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -22,7 +23,7 @@ import torch
 from community_notes_early_graph_triage.config import ADAM_LR
 from community_notes_early_graph_triage.data.graph import filter_edges_to_notes, forward_degrees
 from community_notes_early_graph_triage.data.graph_files import holdout_frame, load_cutoff as _load
-from community_notes_early_graph_triage.data.identity import cutoff_source, read_record
+from community_notes_early_graph_triage.data.identity import cutoff_source, read_record, write_record
 from community_notes_early_graph_triage.metrics import (
     SCORER_STATUS,
     align_scores,
@@ -35,12 +36,12 @@ from community_notes_early_graph_triage.metrics import (
 )
 from community_notes_early_graph_triage.models.relational import bind_training_graph, uses_training_raters
 from community_notes_early_graph_triage.study import train  # Validation reads the legacy NOTE_BATCH at call time.
-from community_notes_early_graph_triage.study.artifacts import publish_scored_result
+from community_notes_early_graph_triage.study.artifacts import _activate_run, artifact_lock, publish_scored_result, scored_result
 from community_notes_early_graph_triage.study.graph_training import (
     compact_note_view, forward_compact, hop2_training_view, inference_batches, loss_tensors, mean_bce, set_seed,
     view_for_notes,
 )
-from community_notes_early_graph_triage.study.runtime import peak_memory
+from community_notes_early_graph_triage.study.runtime import peak_memory, step_unit
 
 
 INITIAL_NOTE_BATCH = 8192
@@ -59,16 +60,24 @@ def is_cuda_oom(exc: RuntimeError) -> bool:
 
 
 class _Attempt:
-    def __init__(self, directory: Path, restarting: bool):
+    def __init__(self, directory: Path, restarting: bool, root: Path | None = None):
         self.directory = directory
         self.restarting = restarting
-        self.paths = {}
+        self.root = root
+        self.paths = {
+            root / path.relative_to(directory): path for path in sorted(directory.rglob("*.json"))
+            if not path.name.startswith(".")
+        } if root is not None else {}
         self.after_publish = []
 
     def stage(self, destination: Path) -> Path:
         if destination not in self.paths:
-            path = self.directory / str(len(self.paths)) / destination.name
-            path.parent.mkdir(parents=True)
+            relative = (
+                destination.relative_to(self.root) if self.root is not None
+                else Path(str(len(self.paths))) / destination.name
+            )
+            path = self.directory / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
             self.paths[destination] = path
         return self.paths[destination]
 
@@ -78,23 +87,55 @@ class _Attempt:
     def activate(self, directory: Path, signature: str) -> None:
         destination = directory / "active_run.json"
         payload = {"run_signature": signature}
-        if read_record(destination) != payload:
+        staged = self.paths.get(destination)
+        if staged is None or read_record(staged) != payload:
             self.write_json(destination, payload)
 
-    def publish(self) -> None:
-        # Selection is staged first. A seed's JSON remains its completion
-        # marker: invalidate an older JSON before replacing either companion.
-        for destination, path in self.paths.items():
-            parts = [path.with_suffix(suffix) for suffix in (".parquet", ".pt")]
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            if destination.name == "active_run.json":
-                (destination.parent / "summary.json").unlink(missing_ok=True)
-            if any(part.exists() for part in parts):
-                destination.unlink(missing_ok=True)
-            for part in parts:
-                if part.exists():
-                    os.replace(part, destination.with_suffix(part.suffix))
+    def selection(self, destination: Path, previous: dict | None) -> dict | None:
+        staged = self.paths.get(destination)
+        if staged is not None:
+            return read_record(staged)
+        return None if self.restarting else previous
+
+    def scored_seed(self, destination: Path, signature: str) -> dict | None:
+        staged = self.paths.get(destination)
+        if staged is not None:
+            return scored_result(staged, staged.with_suffix(".pt"), signature=signature)
+        if self.restarting:
+            return None
+        return scored_result(destination, destination.with_suffix(".pt"), signature=signature)
+
+    def _publish_file(self, path: Path, destination: Path) -> None:
+        if self.root is None:
             os.replace(path, destination)
+        else:
+            # Keep the durable staging files until the entire publication succeeds.
+            with TemporaryDirectory(dir=destination.parent, prefix=".publish-") as directory:
+                link = Path(directory) / path.name
+                os.link(path, link)
+                os.replace(link, destination)
+
+    def publish(self) -> None:
+        groups = {}
+        for destination, path in self.paths.items():
+            groups.setdefault(destination.parent, {})[destination] = path
+        for directory, paths in groups.items():
+            directory.mkdir(parents=True, exist_ok=True)
+            with artifact_lock(directory):
+                active = paths.pop(directory / "active_run.json", None)
+                if active is not None:
+                    _activate_run(directory, read_record(active)["run_signature"])
+                summary = paths.pop(directory / "summary.json", None)
+                for destination, path in paths.items():
+                    parts = [path.with_suffix(suffix) for suffix in (".parquet", ".pt")]
+                    if any(part.exists() for part in parts):
+                        destination.unlink(missing_ok=True)
+                    for part in parts:
+                        if part.exists():
+                            self._publish_file(part, destination.with_suffix(part.suffix))
+                    self._publish_file(path, destination)
+                if summary is not None:
+                    self._publish_file(summary, directory / "summary.json")
         for action in self.after_publish:
             action()
 
@@ -109,26 +150,58 @@ def staged_attempt(root: Path, restarting: bool = False):
         attempt.publish()
 
 
-def retry_family(root, batch, largest_batch, run):
+def retry_family(root, batch, largest_batch, run, *, resume_key: str | None = None):
     """On CUDA OOM, discard the attempt and start every seed in a fresh regime."""
-    restarting = False
-    while True:
-        try:
-            with staged_attempt(root, restarting) as attempt:
-                result = run(batch, attempt)
-        except RuntimeError as exc:
-            if not is_cuda_oom(exc):
-                raise
+    workspace = None if resume_key is None else root / ".memory-resume" / resume_key
+    if workspace is not None:
+        workspace.mkdir(parents=True, exist_ok=True)
+    with nullcontext() if workspace is None else artifact_lock(workspace):
+        state_path = None if workspace is None else workspace / "attempt.json"
+        state = read_record(state_path) if state_path is not None else None
+        if state is None:
+            batch = batch() if callable(batch) else batch
+            restarting = False
         else:
-            return result
-        # The exception and its traceback no longer hold the failed model.
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
-        smaller = largest_batch if batch is None else batch // 2
-        if not smaller:
-            raise NoFittingBatch(MEMORY_BLOCKER)
-        print(f"CUDA out of memory; restarting family at fixed batch {smaller}", flush=True)
-        batch, restarting = smaller, True
+            batch, restarting = state["batch"], state["restarting"]
+        if workspace is not None and state is None:
+            leftover = workspace / f"batch-{batch}"
+            if leftover.exists():
+                shutil.rmtree(leftover)
+        while True:
+            staging = None if workspace is None else workspace / f"batch-{batch}"
+            if state_path is not None:
+                write_record(state_path, {"batch": batch, "restarting": restarting})
+            try:
+                if staging is None:
+                    with staged_attempt(root, restarting) as attempt:
+                        result = run(batch, attempt)
+                else:
+                    staging.mkdir(exist_ok=True)
+                    attempt = _Attempt(staging, restarting, root)
+                    result = run(batch, attempt)
+                    attempt.publish()
+            except RuntimeError as exc:
+                if not is_cuda_oom(exc):
+                    raise
+            else:
+                if staging is not None:
+                    state_path.unlink()
+                    shutil.rmtree(staging)
+                return result
+            # The traceback no longer holds the failed model.
+            smaller = largest_batch if batch is None else batch // 2
+            if staging is not None:
+                if smaller:
+                    write_record(state_path, {"batch": smaller, "restarting": True})
+                else:
+                    state_path.unlink()
+                shutil.rmtree(staging)
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            if not smaller:
+                raise NoFittingBatch(MEMORY_BLOCKER)
+            print(f"CUDA out of memory; restarting family at fixed batch {smaller}", flush=True)
+            batch, restarting = smaller, True
 
 
 def selection_cap(batch: int | None) -> int:
@@ -260,6 +333,7 @@ def fit_steps(
     eval_from_ms: int | None = None,
     eval_before_ms: int | None = None,
     eval_every: int = 20,
+    lr: float | None = None,
 ) -> dict:
     """Fit `steps` optimizer steps, or `steps` epochs when `batch_size` is set."""
     started = time.perf_counter()
@@ -270,7 +344,8 @@ def fit_steps(
     device = _device()
     degree_mask, fit_degree, loss_degree, rows, labels = _prepare(data, pool, note_ids, fit_before_ms)
     model = model_factory().to(device)
-    optimizer = torch.optim.Adam(model.parameters(), lr=ADAM_LR)
+    learning_rate = ADAM_LR if lr is None else float(lr)
+    optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
     eval_rows = eval_labels = None
     if eval_from_ms is not None:
         eval_rows, eval_labels = loss_tensors(
@@ -353,6 +428,8 @@ def fit_steps(
         "seed": seed,
         "steps": steps,
         "batch_size": batch_size,
+        "step_unit": step_unit(batch_size),
+        "lr": learning_rate,
         "final_loss": last_loss,
         "dev_loss": dev_loss,
         "state_dict": {key: value.detach().cpu() for key, value in model.state_dict().items()},
@@ -412,7 +489,7 @@ def score_holdout(fitted: dict, holdout_ms: int, out_json: Path) -> dict:
     inner = model
     while hasattr(inner, "inner"):
         inner = inner.inner
-    run = {"frozen_steps": fitted["steps"], "batch_size": fitted["batch_size"]}
+    run = {"frozen_steps": fitted["steps"], "batch_size": fitted["batch_size"], "adam_lr": fitted.get("lr")}
     if hasattr(inner, "hops"):
         run["hops"] = int(inner.hops)
     embedding = getattr(inner, "rater", None)
@@ -438,6 +515,14 @@ def score_holdout(fitted: dict, holdout_ms: int, out_json: Path) -> dict:
         },
     }
     checkpoint = {"state_dict": fitted["state_dict"], "seed": fitted["seed"], "steps": fitted["steps"]}
+    if getattr(inner, "age_hours", None) is not None:
+        report["constant_age_hours"] = float(inner.age_hours)
+        report["interpretation"] += " Every note receives the same cutoff age in this fit."
+        checkpoint["constant_age_hours"] = report["constant_age_hours"]
+    for key in ("lr", "mlp_depth", "step_unit"):
+        if key in fitted:
+            report[key] = fitted[key]
+            checkpoint[key] = fitted[key]
     publish_scored_result(
         out_json, report, holdout["note_id"], scores,
         (out_json.with_suffix(".pt"), lambda path: torch.save(checkpoint, path)),

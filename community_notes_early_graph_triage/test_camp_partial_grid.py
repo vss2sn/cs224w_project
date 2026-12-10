@@ -61,7 +61,7 @@ def _score(root, method, scores, seed=None, *, mark=True, checkpoint=False):
 
 
 def _run(root):
-    camps.camps(dev_start=None, dev_end=None)
+    camps.camps(dev_start=None, dev_end=None, allow_unsigned=True)
     return json.loads((root / "camps" / "summary.json").read_text())
 
 

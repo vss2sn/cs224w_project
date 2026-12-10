@@ -1,4 +1,4 @@
-"""Labels for notes that are still Needs More Ratings at a cutoff.
+"""Labels for notes with no recorded exit from Needs More Ratings by the cutoff.
 
 A note is still unresolved at cutoff t when its first non-NMR status is
 missing or falls after createdAt + t. Status history does not store every
@@ -7,9 +7,9 @@ later flip, so a note that left and returned before t is not in the pool.
 Outcomes for notes in the pool partition the pool:
 
 - positive: current status is CURRENTLY_RATED_HELPFUL
-- negative: never reached Helpful, current status is CURRENTLY_RATED_NOT_HELPFUL
-- dropped: reached Helpful, current status is no longer Helpful
-- returned: never reached Helpful, current status is Needs More Ratings again
+- negative: no recorded Helpful status, current status is CURRENTLY_RATED_NOT_HELPFUL
+- dropped: recorded Helpful status, current status is no longer Helpful
+- returned: no recorded Helpful status, current status is Needs More Ratings again
 - unresolved: no first non-NMR status by the snapshot
 """
 
@@ -115,10 +115,10 @@ def load_status(path: Path) -> pd.DataFrame:
 
 
 def assign_pool(frame: pd.DataFrame, cutoff_h: int) -> pd.DataFrame:
-    """Rows still Needs More Ratings at cutoff_h, with an outcome label.
+    """Rows with no recorded exit by cutoff_h, with an outcome label.
 
-    ``hours_to_resolution`` is the hours from creation until the note was first
-    shown as helpful. It is set only for a positive whose first non-NMR status
+    ``hours_to_resolution`` is the time from creation to the first recorded
+    Helpful status. It is set only for a positive whose first non-NMR status
     is Helpful. A positive that left as not helpful first has a missing value.
     """
     cutoff_ms = frame["createdAtMillis"] + cutoff_h * HOUR_MS
@@ -132,15 +132,15 @@ def assign_pool(frame: pd.DataFrame, cutoff_h: int) -> pd.DataFrame:
         latest = pool["latestNonNMRStatus"]
     else:
         latest = first_status
-    ever_crh = (first_status == CRH) | (latest == CRH) | (current == CRH)
+    recorded_crh = (first_status == CRH) | (latest == CRH) | (current == CRH)
     resolved = pool["timestampMillisOfFirstNonNMRStatus"].notna()
 
     outcome = pd.Series(OTHER, index=pool.index, dtype=object)
     outcome.loc[~resolved] = UNRESOLVED
     outcome.loc[resolved & (current == CRH)] = POSITIVE
-    outcome.loc[resolved & (current != CRH) & ever_crh] = DROPPED
-    outcome.loc[resolved & (current == CRNH) & ~ever_crh] = NEGATIVE
-    outcome.loc[resolved & (current == NMR) & ~ever_crh] = RETURNED
+    outcome.loc[resolved & (current != CRH) & recorded_crh] = DROPPED
+    outcome.loc[resolved & (current == CRNH) & ~recorded_crh] = NEGATIVE
+    outcome.loc[resolved & (current == NMR) & ~recorded_crh] = RETURNED
 
     hours = (pool["timestampMillisOfFirstNonNMRStatus"] - pool["createdAtMillis"]) / HOUR_MS
     hours = hours.where((outcome == POSITIVE) & (first_status == CRH))

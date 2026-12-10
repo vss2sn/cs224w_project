@@ -12,15 +12,18 @@ from community_notes_early_graph_triage.data.graph_files import (
     holdout_frame as _holdout_frame, load_cutoff as _load, rating_edges as _edges,
 )
 from community_notes_early_graph_triage.data.identity import file_digest, write_record
+from community_notes_early_graph_triage.data.score_files import load_aligned_scores
 from community_notes_early_graph_triage.metrics import (
-    SCORER_STATUS, evaluate_by_stratum, evaluate_scores, outcome_targets, rating_count_bin, write_json,
+    SCORER_STATUS, evaluate_by_stratum, evaluate_scores, outcome_targets, rating_count_bin,
 )
 from community_notes_early_graph_triage.models.factors import align_factors
 from community_notes_early_graph_triage.models.ordinal_model import fit_ordinal, heldout_mean_loglik
 from community_notes_early_graph_triage.models.qsmf import fit_qsmf, solve_notes
 from community_notes_early_graph_triage.models.rankk import fit_factors_indexed, solve_note_terms
 from community_notes_early_graph_triage.paths import graph_dir as _data, ms as _ms, result_dir as _out
-from community_notes_early_graph_triage.study.artifacts import activate_run, completed_result, publish_scored_result, scored_result
+from community_notes_early_graph_triage.study.artifacts import (
+    activate_run, completed_result, publish_scored_result, replace_report, scored_result, write_run_summary,
+)
 from community_notes_early_graph_triage.study.baseline_runs import ensure_saved_score_bins
 from community_notes_early_graph_triage.study.runtime import FACTOR_LIMIT_S, peak_memory, record_timing_stop, summarize_seeds
 from community_notes_early_graph_triage.study.signatures import graph_signature, run_signature
@@ -239,7 +242,42 @@ def run_factors(window: str, cutoff: int, holdout_day: str, seeds: range = range
             summary["queue_ranking_rule"] = (
                 "true when the five seeds finish and this rank scores the queue; it is not an RMSE comparison against another rank"
             )
-        write_json(out / f"rank{k}" / "summary.json", summary)
+        if k == 3:
+            for seed in seeds:
+                destination = out / "rank3" / f"seed_{seed}.json"
+                _set_rank3_queue_metrics(
+                    destination, signatures["rank3"], summary["queue_ranking"], holdout["note_id"],
+                    y_positive, y_labeled, hours, holdout_strata,
+                )
+        name = f"rank{k}"
+        write_run_summary(out / name, summary, signatures[name])
+
+
+def _set_rank3_queue_metrics(path, signature, enabled, note_ids, y_positive, y_labeled, hours, strata):
+    factors = path.with_name(path.stem + "_factors.npz")
+    report = scored_result(path, factors, signature=signature)
+    if report is None:
+        return
+    if enabled:
+        if report.get("scores_the_queue") and "holdout" in report and "holdout_by_rating_count" in report:
+            return
+        scores = load_aligned_scores(path.with_suffix(".parquet"), note_ids)
+        updated = {
+            **report,
+            "scores_the_queue": True,
+            "holdout": evaluate_scores(y_positive, y_labeled, scores, hours, note_ids=note_ids.to_numpy()),
+            "holdout_by_rating_count": evaluate_by_stratum(
+                y_positive, y_labeled, scores, hours, strata, note_ids=note_ids.to_numpy(),
+            ),
+        }
+    else:
+        if not report.get("scores_the_queue"):
+            return
+        updated = {**report, "scores_the_queue": False}
+        updated.pop("holdout", None)
+        updated.pop("holdout_by_rating_count", None)
+    if not replace_report(path, report, updated):
+        raise RuntimeError(f"rank-3 report changed during queue evaluation: {path}")
 
 
 def _score_rank2_spread(path, seed, fit, rater_of, u, n, holdout_notes, holdout, y_positive, y_labeled, hours, **artifact) -> None:

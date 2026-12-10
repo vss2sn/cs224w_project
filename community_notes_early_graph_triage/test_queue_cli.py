@@ -15,6 +15,8 @@ MONTHS = [
     ("baselines", [("score_baselines", ("2026-07-01", 12), {})]),
     ("factors", [("run_factors", ("2026-07-01", 12, "2026-09-01"), {"extras": True})]),
     ("relational", [("run_relational", (), {})]),
+    ("mlp-depth", [("run_typed_mlp_depth", (), {})]),
+    ("mlp-lr-sensitivity", [("run_mlp_lr_sensitivity", (), {})]),
     ("cutoffs", [("run_cutoff_refits", (), {})]),
     ("cutoff-neural", [("run_cutoff_refits", (), {"with_factors": False})]),
     ("months", [("run_month", args, {}) for args in MONTHS]),
@@ -47,4 +49,10 @@ def test_queue_cli_dispatch_keeps_the_study_order(monkeypatch, command, expected
 def test_queue_cli_rejects_an_unknown_command(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["run_queue", "unknown"])
     with pytest.raises(SystemExit, match="unknown command unknown"):
+        run_queue.main()
+
+
+def test_queue_cli_rejects_unused_arguments(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["run_queue", "baselines", "2026-10-01"])
+    with pytest.raises(SystemExit, match="unexpected arguments"):
         run_queue.main()

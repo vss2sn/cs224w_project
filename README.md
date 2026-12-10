@@ -1,6 +1,6 @@
 # Early-graph triage for Community Notes
 
-At a cutoff, some notes are still Needs More Ratings. This repository ranks which of those notes the next raters should see. Publication stays with X's scorer. A positive label is the snapshot status `CURRENTLY_RATED_HELPFUL`. Recall@K is the share of notes with that snapshot status, not a measure of usefulness to readers.
+The study ranks notes with no recorded exit from Needs More Ratings by their cutoff. A note that left this status and returned by the cutoff is outside the study cohort. Publication stays with X's scorer. A positive label is the snapshot status `CURRENTLY_RATED_HELPFUL`. Recall@K measures the share of snapshot-Helpful notes in this cohort captured in the top K.
 
 The primary cutoff is 12 hours after note creation. Training uses notes created in July and August 2026; September is the scored queue. March and June are separate cohorts, and October reuses the July–August fit without further training. All are retrospective evaluations with outcomes from the 5 December 2026 snapshot, not point-in-time backtests. The observation edge is the newest note-creation time in that file, `2026-12-03T04:46:59.975Z`.
 
@@ -54,6 +54,8 @@ python -m community_notes_early_graph_triage.primary
 python -m community_notes_early_graph_triage.run_queue baselines
 python -m community_notes_early_graph_triage.run_queue factors
 python -m community_notes_early_graph_triage.run_queue relational
+python -m community_notes_early_graph_triage.run_queue mlp-depth
+python -m community_notes_early_graph_triage.run_queue mlp-lr-sensitivity
 python -m community_notes_early_graph_triage.run_queue cutoffs
 python -m community_notes_early_graph_triage.run_queue months
 python -m community_notes_early_graph_triage.run_queue october
@@ -68,16 +70,18 @@ python -m community_notes_early_graph_triage.figures
 
 `cutoff-neural` and `months-neural` skip the factor fits but still include the deterministic baselines. The default `build_windows` command builds only the July window. `run_queue strata` backfills rating-count metrics in existing reports from saved scores without refitting. Report assembly reads saved individual scores or factors; the bundled summary JSON files alone are not sufficient.
 
-`assemble camps` without a window still regenerates September only. `run_queue summarize` regenerates the primary QS-MF and ordinal summaries.
+`assemble camps` without a window still regenerates September only. `run_queue mlp-depth` selects August steps for TypedEncoder MLP depths 1/2/3/5/10 with a 7600-step full-graph cap, then refits and scores each `G_mlp*` family on September; it does not overwrite primary `G/`. `run_queue mlp-lr-sensitivity` is a deep-MLP learning-rate sensitivity probe for depths 5 and 10 at Adam 3e-4 and 1e-4 under the same selection protocol. `run_queue summarize` regenerates the primary QS-MF and ordinal summaries.
 
-Run `build_windows` after changing the status or rating archive; a fresh `RESULTS_ROOT` does not rebuild cutoff graphs. A completed cutoff needs the graph, note pool, window-note table and ordered ID maps. New cutoffs record their input and output hashes and are reused only when those match. A completed scored seed also needs its JSON report, score parquet, and any checkpoint or fitted parameters. Resumes check the data and fit signatures; unsigned historical bundles remain readable for reports, but the training commands do not treat them as verified resumable results. A pending October rater remap can be finished with `run_queue october-graph` against the same `DATA_ROOT`, regardless of results directory. `frozen_steps` counts optimizer steps in full-graph mode and epochs in neighborhood-batch mode.
+Run `build_windows` after changing the status or rating archive. A fresh `RESULTS_ROOT` does not rebuild cutoff graphs. A completed cutoff needs the graph, note pool, window-note table and ordered ID maps. New cutoffs record their input and output hashes and are reused only when those match. A completed scored seed also needs its JSON report, score parquet, and any checkpoint or fitted parameters. Report assembly checks the graph and required source fits. To use original unsigned artifacts, pass `--allow-unsigned` after an assembly command, `run_queue summarize`, or `run_queue strata`. Use that option with the matching historical graphs and scores, since a missing signature leaves their association unverified. A pending October rater remap can be finished with `run_queue october-graph` against the same `DATA_ROOT`, regardless of results directory.
 
 If a later CUDA out-of-memory error interrupts selection or refitting, the affected family discards that attempt and starts again at a smaller fixed neighborhood batch. Inference can reduce its batch independently without changing the fit. Cutoff and extra-head refits inherit a frozen schedule: if that training schedule cannot fit, the affected method is marked `not run` instead of silently switching from steps to epochs.
+
+`step_unit` identifies whether `frozen_steps` counts full-graph optimizer steps or neighborhood-batch epochs. `ageG` refits a separate model at each cutoff and supplies the same age to every note in that fit. Its extra input changes the first layer's effective bias and its training parameterization.
 
 ## Report
 
 - [`ai_summary_of_results.md`](ai_summary_of_results.md) is a short reading of those results for a reviewer.
-- `report/results/` holds each `summary.json`, the deterministic `metrics.json` files, the camp, matched, dropped, and replay summaries, `selection.json`, `selection_R.json`, `snapshot.json`, and `shards.json`.
+- `report/results/` holds each `summary.json`, the deterministic `metrics.json` files, the camp, matched, dropped, and replay summaries, `selection.json`, `selection_R.json`, `selection_G_mlp.json`, `selection_G_mlp_lr.json`, `snapshot.json`, and `shards.json`.
 - `report/figures/` holds the pipeline, the five-rater P/Q/R sketch, the signed-rater sample, the budget plot, the camp chart, the cutoff curves, and the month bars.
 
 The `figures` command writes to `project/final/figures/` in the course checkout or `figures/` in a standalone clone. Without a local results directory or an explicit `RESULTS_ROOT`, it reads bundled summaries. The signed-rater plot needs the local July graph, rater ID map and rank-2 seed-0 factors; when those inputs are absent, it skips that plot.
@@ -85,6 +89,8 @@ The `figures` command writes to `project/final/figures/` in the course checkout 
 Recall@K in those files is a snapshot status. A stochastic range is five runs, seeds 0–4. The milestone directory and the 8 November extract are not inputs to these commands.
 
 Matched summaries distinguish pooled recall (total captured positives divided by total positives across groups) from the note-count-weighted mean of group recalls. The grouping fixes count and mean, not the distribution of vote types or the identities of the raters. `positives_captured_draw_mean` is the mean number captured across tie draws; older reports call the same count `recall_draw_mean`. The descriptive replay counts only snapshot-Helpful notes whose first exit was Helpful by hour 48 and whose entire eligible rating pile was paid for. Its recall denominator is all snapshot-Helpful notes in the queue.
+
+The snapshot records first, latest, and current statuses. A dropped note has a recorded Helpful status and a different snapshot status. Some intermediate Helpful statuses can be missing. New dropped reports include each method's completion status and the seed IDs that produced its rows.
 
 ## Code layout and parity checks
 

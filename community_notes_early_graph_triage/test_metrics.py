@@ -1,6 +1,7 @@
 """Synthetic checks for the ranking metrics. These do not read the snapshot."""
 
 import numpy as np
+import pytest
 
 from community_notes_early_graph_triage.study.baselines import mean_helpfulness_scores, newest_first_scores, rating_count_scores
 from community_notes_early_graph_triage.metrics import (
@@ -27,6 +28,12 @@ def test_reversed_ranking_captures_nothing_in_the_first_slot():
     scores = np.array([0, 3, 2, 1], dtype=float)
     assert recall_at_k(y, scores, 1) == 0.0
     assert ndcg_at_k(y, scores, 1) == 0.0
+
+
+@pytest.mark.parametrize("invalid", [np.nan, np.inf, -np.inf])
+def test_recall_rejects_nonfinite_scores(invalid):
+    with pytest.raises(ValueError, match="ranking scores must be finite"):
+        recall_at_k(np.array([1, 0]), np.array([1.0, invalid]), 1)
 
 
 def test_evaluate_scores_uses_a_fraction_of_the_pool():

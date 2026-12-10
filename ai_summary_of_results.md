@@ -1,10 +1,8 @@
 # Summary of results
 
-TL;DR: At 12 hours, every graph run put more notes that were Helpful in the December snapshot near the front of the September queue than newest-first. A promoted note would reach Helpful sooner than under newest-first as long as:
-- Raters follow the reordered queue and cast enough of the same votes earlier, without changing how they rate the note.
-- An earlier scorer update can use those votes and still make the same Helpful decision. Testing whether reordering actually speeds up resolution would require a live experiment on X.
+TL;DR: At 12 hours, every graph model run put more notes that were Helpful in the December snapshot near the front of the September waiting list than newest-first, the order X shows today. On that full queue it also beat rating count and the one- and two-factor intercepts. That ordering would put eventual Helpful notes in front of raters sooner than newest-first, allowing the notes to reach Helpful sooner (which was the goal of the project), subject to raters not changing whether they vote or their opinion based on queue ordering—beyond the scope of this project, and likely measurable only with a live experiment on Twitter/X.
 
-At 12 hours after a note is written, many notes are still waiting in Needs More Ratings. The project ranks that waiting list to put more notes that will be `CURRENTLY_RATED_HELPFUL` in the snapshot near the top than newest-first does. Publishing a note to readers stays with X's scorer. The labels below come from the public Community Notes snapshot of 5 December 2026. September is the main test: notes created in July and August are used to fit the model, and notes created in September are scored. That queue has 102,229 notes still waiting at 12 hours, of which 3,305 later have snapshot status Helpful.
+The project ranks notes with no recorded exit from Needs More Ratings by hour 12. Notes that left this status and returned by hour 12 are outside the cohort. Publishing a note to readers stays with X's scorer. The labels come from the public Community Notes snapshot of 5 December 2026. The model fits on notes created in July and August and scores notes created in September. The September cohort contains 102,229 notes, of which 3,305 have snapshot status Helpful.
 
 The graph model gives each rater a learned vector from the other notes they have rated, then scores a waiting note from the raters who have already arrived, together with the early rating count and the early average. It is compared with newest-first, which is the order X shows on the waiting list, with the early rating count, with the early average, and with the one-factor and two-factor intercepts in the same family as X's publication score. The graph model is trained five times. The ranges below are those five runs. The JSON files under `report/results/` are the source for the full-list counts and for the count, average, and newest-first bins. The graph and factor bins are in the seed JSON under `project/final/results/2026-07-01/cutoff_12/`.
 
@@ -44,7 +42,7 @@ The distinction to state beside the table is that the formula is not a reader's 
 
 ## Notes that are later withdrawn
 
-Some notes are shown as Helpful and later taken down. They are not part of the 3,305, and they are not subtracted from it. They are a second count: how many such notes sit in the same short list. On September the graph model places more of them in the top 1% than newest-first does. Paired by seed, the top 1% contains:
+A separate count covers notes with a recorded Helpful status and a different snapshot status. The snapshot can omit intermediate Helpful statuses. In September, the graph model places more notes with a recorded withdrawal in the top 1% than newest-first does. The counts by seed are below.
 
 | Run | Helpful on the snapshot | Later withdrawn |
 |---|---:|---:|

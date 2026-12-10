@@ -25,10 +25,10 @@ from community_notes_early_graph_triage.data.graph_files import (
 from community_notes_early_graph_triage.data.identity import file_digest, identity, read_record, verify_cutoff_sources, write_record
 from community_notes_early_graph_triage.models.factors import align_factors
 from community_notes_early_graph_triage.study.artifacts import (
-    _atomic_write, activate_run, completed_result, publish_scored_result, scored_result,
+    _atomic_write, activate_run, factor_source, invalidate_result, publish_scored_result, scored_result, write_run_summary,
 )
 from community_notes_early_graph_triage.study.fit import fit_steps, is_cuda_oom, score_holdout
-from community_notes_early_graph_triage.metrics import SCORER_STATUS, evaluate_scores, outcome_targets, write_json
+from community_notes_early_graph_triage.metrics import SCORER_STATUS, evaluate_scores, outcome_targets
 from community_notes_early_graph_triage.models.qsmf import solve_notes
 from community_notes_early_graph_triage.models.rankk import grouped_ridge
 from community_notes_early_graph_triage.paths import graph_dir as _data, ms as _ms, result_dir as _out, snapshot_dir
@@ -274,8 +274,8 @@ def run_heads() -> None:
     out = _out("2026-07-01", 12)
     if selection.get("status") == "not run":
         for name in ("R_intercept", "R_coverage"):
-            activate_run(out / name, run_signature(graph, name, status="not run"))
-            write_json(out / name / "summary.json", {"status": "not run", "blocker": selection.get("blocker", "R selection")})
+            payload = {"status": "not run", "blocker": selection.get("blocker", "R selection")}
+            activate_run(out / name, run_signature(graph, name, status="not run"), summary=payload)
         return
     hops, width, steps = int(selection["hops"]), int(selection["width"]), int(selection["frozen_steps"])
     batch = selection["batch_size"]
@@ -328,12 +328,12 @@ def run_heads() -> None:
                 torch.cuda.empty_cache()
             memory_blocked.add(name)
             stopped[name] = True
-            activate_run(out / name, run_signature(signatures[name], "blocked", reason="inherited CUDA regime"))
-    for name, values in recalls.items():
-        if name in memory_blocked:
-            write_json(out / name / "summary.json", {
+            signature = run_signature(signatures[name], "blocked", reason="inherited CUDA regime")
+            activate_run(out / name, signature, summary={
                 "status": "not run", "blocker": "CUDA out of memory in inherited R regime", "batch_size": batch,
             })
+    for name, values in recalls.items():
+        if name in memory_blocked:
             continue
         payload = summarize_seeds(
             values if any(value is not None for value in values) else [],
@@ -344,22 +344,31 @@ def run_heads() -> None:
             "RelationalEncoder at the selected depth and width. "
             "Extra columns are frozen before the fit and do not change selection. " + SCORER_STATUS
         )
-        write_json(out / name / "summary.json", payload)
+        write_run_summary(out / name, payload, signatures[name])
 
 
-def summarize_primary() -> None:
+def summarize_primary(*, allow_unsigned: bool = False) -> None:
+    from community_notes_early_graph_triage.report.assemble import publish_assembly, read_assembly_input
+
     root = _out("2026-07-01", 12)
+    data_dir = _data("2026-07-01", 12)
+    graph = graph_signature(data_dir)
     recalls = []
-    for seed in range(5):
-        path = root / "qsmf" / f"seed_{seed}.json"
-        report = scored_result(path, path.with_name(f"seed_{seed}_params.npz"))
-        if report is not None:
-            recalls.append(recall_at_one_percent(report))
-    write_json(root / "qsmf" / "summary.json", summarize_seeds(recalls, metric="recall_at_0.01"))
     rows = []
     for seed in range(5):
+        source = factor_source(root, "rank1", seed, graph)
+        qsmf = factor_source(root, "qsmf", seed, graph)
+        report = read_assembly_input(
+            qsmf.report, qsmf.report.with_suffix(".parquet"), qsmf.companion, graph=graph,
+            source=source, allow_unsigned=allow_unsigned, reader=lambda result: result,
+        )
+        if report is not None:
+            recalls.append(recall_at_one_percent(report))
         path = root / "ordinal" / f"seed_{seed}.json"
-        if (report := completed_result(path)) is not None:
+        report = read_assembly_input(
+            path, graph=graph, source=source, allow_unsigned=allow_unsigned, reader=lambda result: result,
+        )
+        if report is not None:
             rows.append(report)
     valid = [row for row in rows if row.get("valid")]
     payload = {
@@ -400,7 +409,10 @@ def summarize_primary() -> None:
             payload["status"] = "done"
         else:
             payload["status"] = "incomplete"
-    write_json(root / "ordinal" / "summary.json", payload)
+    graphs = {data_dir: graph}
+    summary = summarize_seeds(recalls, metric="recall_at_0.01")
+    publish_assembly(root / "qsmf" / "summary.json", summary, graphs, allow_unsigned)
+    publish_assembly(root / "ordinal" / "summary.json", payload, graphs, allow_unsigned)
     print(f"qsmf seeds {len(recalls)} ordinal {payload['status']}", flush=True)
 
 
@@ -435,21 +447,22 @@ def transfer_october_factors() -> None:
         fractions = []
         for seed in range(5):
             destination = out / name / f"seed_{seed}.json"
-            if name == "qsmf":
-                path = source / "qsmf" / f"seed_{seed}_params.npz"
-            else:
-                path = source / name / f"seed_{seed}_factors.npz"
-            source_report = scored_result(path.with_name(f"seed_{seed}.json"), path)
-            if source_report is None or source_report.get("graph_signature") != july_graph:
+            fit_source = factor_source(source, name, seed, july_graph)
+            dependency = fit_source.digest()
+            if dependency is None:
+                invalidate_result(destination, signature)
                 continue
-            dependency = file_digest(path)
             report = scored_result(destination, signature=signature, dependency=dependency)
             if report is not None:
                 recalls.append(report["holdout"]["at_frac"]["0.01"]["recall"])
                 fractions.append(report.get("fitting_edge_fraction"))
                 print(f"october {name} seed {seed} kept", flush=True)
                 continue
-            fit = _load_npz(path)
+            loaded = fit_source.read(lambda path: (file_digest(path), _load_npz(path)))
+            if loaded is None:
+                invalidate_result(destination, signature)
+                continue
+            dependency, fit = loaded
             rater_of = _rater_of(n_raters, fit["rater_graph"], mapping)
             fraction = float(np.mean(rater_of[u] >= 0)) if len(u) else None
             if name == "qsmf":
@@ -491,4 +504,4 @@ def transfer_october_factors() -> None:
             print(f"october {name} seed {seed} recall@1% {recalls[-1]} fitting fraction {fraction}", flush=True)
         summary = summarize_seeds(recalls, metric="recall_at_0.01", source="july-august fit", july_august_rater_fraction=coverage.get("july_august_rater_fraction"))
         summary["fitting_edge_fraction"] = fractions
-        write_json(out / name / "summary.json", summary)
+        write_run_summary(out / name, summary, signature)

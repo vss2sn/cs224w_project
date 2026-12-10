@@ -69,7 +69,7 @@ def test_october_camps_ignore_unfitted_july_raters_and_accept_transferred_scores
         (dest / "seed_3.json").write_text('{"source": "2026-07-01 cutoff_12"}')
         pd.DataFrame({"note_id": notes, "score": [0.9, 0.1]}).to_parquet(dest / "seed_3.parquet")
 
-    camps.camps(october, dev_start=None, dev_end=None, factor_window=july)
+    camps.camps(october, dev_start=None, dev_end=None, factor_window=july, allow_unsigned=True)
     result = json.loads((root / "camps" / "summary.json").read_text())
     assert result["population"]["holdout"]["seed_3"] == {
         "mixed": {"n": 1, "n_positive": 1},

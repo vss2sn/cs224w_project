@@ -30,7 +30,7 @@ def _dated_graph():
     return data, names, pool.assign(created_ms=pool["created_ms"].map(dates))
 
 
-@pytest.mark.parametrize("fail_during", [None, "selection", "scoring"])
+@pytest.mark.parametrize("fail_during", [None, "selection", "scoring", "probe"])
 def test_primary_restart_reselects_and_restarts_every_seed(tmp_path, monkeypatch, fail_during):
     data_dir = tmp_path / "input"
     data_dir.mkdir()
@@ -41,7 +41,15 @@ def test_primary_restart_reselects_and_restarts_every_seed(tmp_path, monkeypatch
     monkeypatch.setattr(primary, "graph_dir", lambda *_: data_dir)
     monkeypatch.setattr(primary, "result_dir", lambda *_: out)
     monkeypatch.setattr(primary, "load_cutoff", lambda _: _dated_graph())
-    monkeypatch.setattr(primary, "choose_batch_size", lambda *_: None)
+    probes = []
+
+    def probe(*_):
+        probes.append(True)
+        if fail_during == "probe" and len(probes) == 1:
+            raise fit.NoFittingBatch(fit.MEMORY_BLOCKER)
+        return None
+
+    monkeypatch.setattr(primary, "choose_batch_size", probe)
     monkeypatch.setattr(primary, "_factories", lambda _: {name: name for name in ("G", "H", "C")})
     fits = []
 
@@ -64,8 +72,12 @@ def test_primary_restart_reselects_and_restarts_every_seed(tmp_path, monkeypatch
 
     monkeypatch.setattr(primary, "fit_steps", run_fit)
     monkeypatch.setattr(primary, "score_holdout", score)
+    if fail_during == "probe":
+        primary.main()
+        assert json.loads((root / "selection.json").read_text())["status"] == "not run"
+        assert fits == []
     primary.main()
-    batch = None if fail_during is None else 3
+    batch = 3 if fail_during in ("selection", "scoring") else None
     expected_steps, cap = (20, 2000) if batch is None else (2, 50)
     selection = json.loads((root / "selection.json").read_text())
     assert selection["batch_size"] == batch and selection["frozen_steps"] == expected_steps

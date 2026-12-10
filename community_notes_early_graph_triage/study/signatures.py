@@ -15,6 +15,10 @@ from community_notes_early_graph_triage.data.identity import cutoff_files, file_
 
 
 RELATIONAL_CONFIGS = ((1, 16), (1, 32), (2, 16))
+MLP_DEPTHS = (1, 2, 3, 5, 10)
+MLP_SELECTION_CAP = 7600
+# Deep-MLP learning-rate sensitivity: only the depths that underperformed at 1e-3.
+MLP_LR_SENSITIVITY = ((5, 3e-4), (5, 1e-4), (10, 3e-4), (10, 1e-4))
 
 
 @lru_cache(maxsize=1)
@@ -56,7 +60,7 @@ def model_signature(factory) -> str:
         "modules": repr(model),
         "options": [
             {name: getattr(module, name) for name in (
-                "hops", "positive_alpha", "shared_positive_alpha", "age_hours", "use_features",
+                "hops", "positive_alpha", "shared_positive_alpha", "age_hours", "use_features", "mlp_depth",
             ) if hasattr(module, name)}
             for module in model.modules()
         ],
@@ -69,6 +73,24 @@ def load_selection(path: Path, signature: str) -> dict | None:
         return None
     if selection.get("status") != "not run" and not isinstance(selection.get("frozen_steps"), int):
         return None
+    return selection
+
+
+def load_mlp_depth_selection(path: Path, signature: str, depths: tuple[int, ...] = MLP_DEPTHS) -> dict | None:
+    """Accept a complete or partial per-depth typed-MLP selection record."""
+    selection = read_record(path)
+    if selection is None or selection.get("run_signature") != signature:
+        return None
+    if selection.get("status") == "not run":
+        return selection
+    by_depth = selection.get("depths")
+    if not isinstance(by_depth, dict):
+        return None
+    if selection.get("status") == "done":
+        for depth in depths:
+            entry = by_depth.get(str(depth))
+            if not isinstance(entry, dict) or not isinstance(entry.get("frozen_steps"), int):
+                return None
     return selection
 
 

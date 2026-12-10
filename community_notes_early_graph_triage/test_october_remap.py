@@ -11,6 +11,8 @@ from community_notes_early_graph_triage.data.build_windows import (
     OCTOBER, OCTOBER_GRAPH_STAGE, OCTOBER_JOURNAL, OCTOBER_MAP_STAGE, check_october_remap,
 )
 from community_notes_early_graph_triage.data.cutoffs import write_cutoff
+from community_notes_early_graph_triage.data.graph_files import load_pool
+from community_notes_early_graph_triage.data.identity import CUTOFF_RECORD, cutoff_files, read_record, write_record
 from community_notes_early_graph_triage.data.labels import NMR
 from community_notes_early_graph_triage.paths import graph_dir, ms
 from community_notes_early_graph_triage.study import october
@@ -69,8 +71,13 @@ def _assert_remapped(directory):
 
 
 @pytest.mark.parametrize("filename", [GRAPH, MAP])
-def test_restart_after_either_replace_from_a_new_results_root(snapshot, tmp_path, monkeypatch, filename):
+@pytest.mark.parametrize("signed", [False, True])
+def test_restart_after_either_replace_from_a_new_results_root(snapshot, tmp_path, monkeypatch, filename, signed):
     directory, original_marker = snapshot
+    before = cutoff_files(directory)
+    receipt = directory / CUTOFF_RECORD
+    if signed:
+        write_record(receipt, {"inputs": {"status_sha256": "original"}, "files": before})
     replace = october.os.replace
 
     def interrupt_after_replace(src, dst):
@@ -96,6 +103,40 @@ def test_restart_after_either_replace_from_a_new_results_root(snapshot, tmp_path
     assert (directory / GRAPH).read_bytes() == installed_graph
     assert json.loads((fresh_root / OCTOBER / "rater_coverage.json").read_text()) == COVERAGE
     assert not original_marker.exists()
+    if signed:
+        record = read_record(receipt)
+        assert record["inputs"] == {"status_sha256": "original"}
+        assert record["files"] == cutoff_files(directory)
+        assert record["files"]["pool.parquet"] == before["pool.parquet"]
+        assert load_pool(directory)["outcome"].tolist() == ["unresolved"]
+
+
+@pytest.mark.parametrize("during_remap", [False, True])
+def test_remap_refuses_to_certify_a_changed_pool(snapshot, monkeypatch, during_remap):
+    directory, marker = snapshot
+    receipt = directory / CUTOFF_RECORD
+    before = {"inputs": {"status_sha256": "original"}, "files": cutoff_files(directory)}
+    write_record(receipt, before)
+    if during_remap:
+        replace = october.os.replace
+
+        def interrupt_after_graph(source, destination):
+            replace(source, destination)
+            if destination == directory / GRAPH:
+                raise InterruptedError("after replacing graph")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(october.os, "replace", interrupt_after_graph)
+            with pytest.raises(InterruptedError):
+                october.remap_october()
+    path = directory / "pool.parquet"
+    pool = pd.read_parquet(path)
+    pool.loc[0, "outcome"] = "positive"
+    pool.to_parquet(path, index=False)
+    with pytest.raises(RuntimeError, match="do not match their receipt"):
+        october.remap_october()
+    assert read_record(receipt) == before
+    assert not marker.exists()
 
 
 @pytest.mark.parametrize(("graph_state", "map_state"), [
