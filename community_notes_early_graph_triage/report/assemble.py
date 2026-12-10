@@ -19,6 +19,10 @@ from community_notes_early_graph_triage.data.score_files import load_aligned_sco
 from community_notes_early_graph_triage.report.matched import kept_groups, method_group_stats, pooled, size_weighted, tie_statistics
 from community_notes_early_graph_triage.metrics import draw_tie_keys, outcome_targets, tie_capture, write_json
 from community_notes_early_graph_triage.paths import graph_dir, result_dir as _out, snapshot_dir
+from community_notes_early_graph_triage.study.archive_map import (
+    default_method_map, load_run_manifest, load_validated_method_scores, method_allows_unsigned,
+    output_root, prepare_report, require_mapped_seeds, study_writer, update_run_manifest,
+)
 from community_notes_early_graph_triage.study.artifacts import (
     FACTOR_COMPANIONS, FitSource, factor_source, read_result,
 )
@@ -32,8 +36,14 @@ def read_assembly_input(path, *companions, graph, reader, source=None, allow_uns
     def checked_reader(report):
         if "graph_signature" not in report and not allow_unsigned:
             raise SystemExit(f"{path} has no graph signature. Rebuild its scores or use --allow-unsigned for historical reports.")
+        if not allow_unsigned and report.get("artifact_sha256") is None:
+            raise SystemExit(
+                f"{path} is missing artifact digests; unsigned new bundles are not accepted"
+            )
         return reader(report)
 
+    # Always allow a missing graph_signature through the lock reader so checked_reader
+    # can raise the signed-rebuild error; stale mismatched signatures still fail above.
     return read_result(
         path, *companions, graph=graph, reader=checked_reader, source=source, allow_unsigned=True,
     )
@@ -47,22 +57,27 @@ def publish_assembly(path, report, graphs, allow_unsigned):
     write_json(path, report)
 
 
+def _neural_family(name: str) -> bool:
+    return name in {"G", "H", "C", "R"} or name.startswith(("G_mlp", "H_mlp", "C_mlp", "G_mean"))
+
+
 def _completed_scores(
     root: Path, name: str, window: str, cutoff: int, note_ids: pd.Series, *,
-    graph: str | None = None, allow_unsigned: bool = False,
+    graph: str | None = None, allow_unsigned: bool = False, directory: Path | None = None,
 ) -> dict[int | None, np.ndarray]:
     """Read each validated score vector under the publisher's shared lock."""
-    directory = root / name
+    directory = Path(directory) if directory is not None else root / name
     graph = graph or graph_signature(graph_dir(window, cutoff))
     october = (window, cutoff) == ("2026-10-01", 12)
     baseline = name in BASELINE_METHODS
     july_graph = graph_signature(graph_dir("2026-07-01", cutoff)) if october and not baseline else None
+    method_unsigned = allow_unsigned and method_allows_unsigned(name, directory)
     present = {}
     for seed in (None,) if baseline else SCORE_SEEDS:
         report = directory / ("metrics.json" if baseline else f"seed_{seed}.json")
         score_path = directory / "scores.parquet" if baseline else report.with_suffix(".parquet")
         companions = ()
-        neural = name in ("G", "H", "C", "R")
+        neural = _neural_family(name)
         if neural:
             companions = (report.with_suffix(".pt"),)
         elif name in FACTOR_COMPANIONS and not october:
@@ -78,7 +93,8 @@ def _completed_scores(
         elif not october and name in ("qsmf", "rank2_spread"):
             source = factor_source(root, "rank1" if name == "qsmf" else "rank2", seed, graph)
         scores = read_assembly_input(
-            report, score_path, *companions, graph=graph, source=source, allow_unsigned=allow_unsigned,
+            report, score_path, *companions, graph=graph, source=source,
+            allow_unsigned=method_unsigned,
             reader=lambda _: _aligned(score_path, note_ids),
         )
         if scores is not None:
@@ -115,17 +131,27 @@ def _four(keys: np.ndarray, y: np.ndarray, scores: np.ndarray, groups: list[str]
     }
 
 
-def matched(window: str = "2026-07-01", cutoff: int = 12, *, allow_unsigned: bool = False) -> None:
+def _matched_report(
+    window: str,
+    cutoff: int,
+    methods: tuple[str, ...],
+    *,
+    out: Path,
+    method_dirs: dict[str, Path] | None = None,
+    allow_unsigned: bool = False,
+) -> dict:
     data_dir = graph_dir(window, cutoff)
     graph = graph_signature(data_dir)
     holdout = holdout_frame(load_pool(data_dir))
+    check_inputs = (
+        prepare_report(method_dirs, methods, data_dir, graph, report_keys=("matched_summary",))
+        if method_dirs else None
+    )
     keys, y = _graph_keys(data_dir, holdout)
     groups = kept_groups(keys, y)
-    out = _out(window, cutoff) / "matched"
     out.mkdir(parents=True, exist_ok=True)
-    methods = ("count", "mean", "G", "H", "C", "R", "rank1", "rank2")
     if not groups:
-        publish_assembly(out / "summary.json", {
+        report = {
             "n_groups": 0,
             "status": "not run",
             "blocker": "no eligible matched groups",
@@ -134,8 +160,11 @@ def matched(window: str = "2026-07-01", cutoff: int = 12, *, allow_unsigned: boo
                 "pooled_recall": None, "pooled_precision": None,
             },
             "methods": {name: {"status": "not run"} for name in methods},
-        }, {data_dir: graph}, allow_unsigned)
-        return
+        }
+        if check_inputs is not None:
+            check_inputs()
+        publish_assembly(out / "summary.json", report, {data_dir: graph}, allow_unsigned)
+        return report
     random_rows = [tie_statistics(y[keys == key]) for key in groups]
     random_summary = {
         "size_weighted_recall": size_weighted(random_rows, "recall"),
@@ -143,15 +172,28 @@ def matched(window: str = "2026-07-01", cutoff: int = 12, *, allow_unsigned: boo
         "pooled_recall": pooled(random_rows, "expected_positives", "positives"),
         "pooled_precision": pooled(random_rows, "expected_positives", "k"),
     }
-    report = {"n_groups": len(groups), "random_tie": random_summary, "methods": {}}
+    report = {"n_groups": len(groups), "random_tie": random_summary, "methods": {}, "method_dirs": {}}
+    loaded = {}
     for name in methods:
-        present = _completed_scores(out.parent, name, window, cutoff, holdout["note_id"], graph=graph, allow_unsigned=allow_unsigned)
+        if method_dirs is None:
+            loaded[name] = _completed_scores(
+                out.parent, name, window, cutoff, holdout["note_id"],
+                graph=graph, allow_unsigned=allow_unsigned,
+            )
+        else:
+            directory = method_dirs[name]
+            report["method_dirs"][name] = str(directory)
+            loaded[name] = load_validated_method_scores(
+                name, directory, holdout["note_id"], graph=graph, allow_unsigned=allow_unsigned,
+            )
+    for name in methods:
+        present = loaded[name]
+        n_expected = 1 if name in BASELINE_METHODS else len(SCORE_SEEDS)
         if not present:
             report["methods"][name] = {"status": "not run"}
             continue
         stats = [_four(keys, y, scores, groups) for scores in present.values()]
         fields = ("size_weighted_recall", "size_weighted_precision", "pooled_recall", "pooled_precision")
-        n_expected = 1 if name in BASELINE_METHODS else len(SCORE_SEEDS)
         summary = {"n_seeds": len(stats), "status": "done" if len(stats) == n_expected else "incomplete"}
         for field in fields:
             values = [item[field] for item in stats]
@@ -161,7 +203,7 @@ def matched(window: str = "2026-07-01", cutoff: int = 12, *, allow_unsigned: boo
                 summary[field].update({"mean": float(arr.mean()), "std": float(arr.std(ddof=1)), "min": float(arr.min()), "max": float(arr.max())})
             elif n_expected == 1:
                 summary[field]["value"] = values[0]
-        if name in ("count", "mean", "H") and summary["status"] == "done":
+        if name in ("count", "mean", "H", "H_mlp2") and summary["status"] == "done":
             summary["matches_random_tie"] = all(
                 abs(summary[field]["values"][i] - random_summary[field]) < 1e-8
                 for field in fields
@@ -169,7 +211,48 @@ def matched(window: str = "2026-07-01", cutoff: int = 12, *, allow_unsigned: boo
             )
         report["methods"][name] = summary
         print(f"matched {name} {summary['status']}", flush=True)
+    if check_inputs is not None:
+        check_inputs()
     publish_assembly(out / "summary.json", report, {data_dir: graph}, allow_unsigned)
+    return report
+
+
+def matched(window: str = "2026-07-01", cutoff: int = 12, *, allow_unsigned: bool = False) -> None:
+    methods = ("count", "mean", "G", "H", "C", "R", "rank1", "rank2")
+    _matched_report(
+        window, cutoff, methods,
+        out=_out(window, cutoff) / "matched",
+        allow_unsigned=allow_unsigned,
+    )
+
+
+@study_writer
+def matched_from_manifest(
+    window: str = "2026-07-01",
+    cutoff: int = 12,
+    *,
+    allow_unsigned: bool = True,
+) -> dict:
+    """Matched analysis using absolute archive/output paths from run_manifest.json."""
+
+    methods = ("count", "mean", "G_mlp1", "G_mlp2", "rank1", "rank2", "H_mlp2", "C_mlp2", "G_mean_mlp2")
+    manifest = load_run_manifest() or {}
+    if manifest.get("verify_status") not in (None, "ok"):
+        raise SystemExit("verify_status is not ok; refuse matched publication")
+    method_map = manifest.get("method_map") or default_method_map(methods=methods, window=window, cutoff=cutoff)
+    require_mapped_seeds(method_map, ("count", "mean", "rank1", "rank2"))
+    require_mapped_seeds(
+        method_map, ("G_mlp1", "G_mlp2", "H_mlp2", "C_mlp2", "G_mean_mlp2"), require_checkpoint=True,
+    )
+    out = output_root() / window / f"cutoff_{cutoff}" / "matched"
+    report = _matched_report(
+        window, cutoff, methods,
+        out=out,
+        method_dirs={name: Path(method_map[name]) for name in methods},
+        allow_unsigned=allow_unsigned,
+    )
+    update_run_manifest({"method_map": method_map, "matched_summary": str(out / "summary.json")})
+    return report
 
 
 def dropped_counts(window: str = "2026-07-01", cutoff: int = 12, *, allow_unsigned: bool = False) -> None:
@@ -200,6 +283,82 @@ def dropped_counts(window: str = "2026-07-01", cutoff: int = 12, *, allow_unsign
         "methods": out,
         "completion": completion,
     }, {data_dir: graph}, allow_unsigned)
+
+
+@study_writer
+def dropped_from_manifest(
+    window: str = "2026-07-01",
+    cutoff: int = 12,
+    *,
+    allow_unsigned: bool = True,
+) -> dict:
+    """Dropped-note sensitivity using absolute archive/output paths from the manifest."""
+    from community_notes_early_graph_triage.data.labels import POSITIVE
+    from community_notes_early_graph_triage.metrics import _k_for
+
+    methods = ("newest", "G_mlp1", "G_mlp2", "H_mlp2")
+    manifest = load_run_manifest() or {}
+    if manifest.get("verify_status") not in (None, "ok"):
+        raise SystemExit("verify_status is not ok; refuse dropped-note publication")
+    method_map = manifest.get("method_map") or default_method_map(methods=methods, window=window, cutoff=cutoff)
+    require_mapped_seeds(method_map, methods)
+    data_dir = graph_dir(window, cutoff)
+    graph = graph_signature(data_dir)
+    holdout = holdout_frame(load_pool(data_dir))
+    y_drop = (holdout["outcome"].to_numpy() == DROPPED).astype(np.int8)
+    y_pos = (holdout["outcome"].to_numpy() == POSITIVE).astype(np.int8)
+    n = len(holdout)
+    fractions = (0.01, 0.05, 0.10)
+    report = {"methods": {}, "method_dirs": {}, "n_pool": n, "n_dropped": int(y_drop.sum()), "n_positive": int(y_pos.sum())}
+    check_inputs = prepare_report(method_map, methods, data_dir, graph, report_keys=("dropped_summary",))
+    loaded = {}
+    for name in methods:
+        directory = Path(method_map[name])
+        report["method_dirs"][name] = str(directory)
+        loaded[name] = load_validated_method_scores(
+            name, directory, holdout["note_id"], graph=graph, allow_unsigned=allow_unsigned,
+        )
+    for name in methods:
+        present = loaded[name]
+        n_expected = 1 if name in BASELINE_METHODS else len(SCORE_SEEDS)
+        seed_rows = []
+        for scores in present.values():
+            row = {}
+            for frac in fractions:
+                k = _k_for(n, frac)
+                helpful = tie_capture(scores, y_pos, k)["positives_expected"]
+                dropped = tie_capture(scores, y_drop, k)["positives_expected"]
+                row[f"{frac:.2f}"] = {
+                    "k": k,
+                    "expected_helpful": float(helpful),
+                    "expected_dropped": float(dropped),
+                    "net_one_point_per_drop": float(helpful - dropped),
+                }
+            seed_rows.append(row)
+        summary = {"n_seeds": len(seed_rows), "status": "done", "values": seed_rows}
+        if n_expected > 1:
+            for frac in fractions:
+                key = f"{frac:.2f}"
+                nets = [row[key]["net_one_point_per_drop"] for row in seed_rows]
+                helps = [row[key]["expected_helpful"] for row in seed_rows]
+                drops = [row[key]["expected_dropped"] for row in seed_rows]
+                summary[key] = {
+                    "expected_helpful_mean": float(np.mean(helps)),
+                    "expected_dropped_mean": float(np.mean(drops)),
+                    "net_one_point_per_drop_mean": float(np.mean(nets)),
+                    "net_one_point_per_drop_values": nets,
+                }
+        else:
+            summary["0.01"] = seed_rows[0]["0.01"]
+            summary["0.05"] = seed_rows[0]["0.05"]
+            summary["0.10"] = seed_rows[0]["0.10"]
+        report["methods"][name] = summary
+        print(f"dropped {name} done", flush=True)
+    check_inputs()
+    out = output_root() / window / f"cutoff_{cutoff}" / "dropped.json"
+    publish_assembly(out, report, {data_dir: graph}, allow_unsigned)
+    update_run_manifest({"method_map": method_map, "dropped_summary": str(out)})
+    return report
 
 
 def replay(window: str = "2026-07-01", cutoff: int = 12, *, allow_unsigned: bool = False) -> None:
@@ -313,8 +472,12 @@ def main() -> None:
         raise SystemExit(f"usage: assemble {command} [--allow-unsigned]")
     if command == "matched":
         matched(**options)
+    elif command == "matched-mapped":
+        matched_from_manifest(**({} if not options else {"allow_unsigned": True}))
     elif command == "dropped":
         dropped_counts(**options)
+    elif command == "dropped-mapped":
+        dropped_from_manifest(**({} if not options else {"allow_unsigned": True}))
     elif command == "replay":
         replay(**options)
     elif command == "camps":

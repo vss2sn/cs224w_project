@@ -14,6 +14,7 @@ WINDOW = "2026-07-01"
 
 @pytest.fixture
 def camp_output(tmp_path, monkeypatch):
+    monkeypatch.setenv("ARCHIVE_RESULTS_ROOT", str(tmp_path))
     root = tmp_path / WINDOW / "cutoff_12"
     monkeypatch.setattr(camps, "result_dir", lambda window, cutoff: tmp_path / window / f"cutoff_{cutoff}")
     pool = pd.DataFrame({

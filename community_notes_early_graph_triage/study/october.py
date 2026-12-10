@@ -18,14 +18,21 @@ from community_notes_early_graph_triage.data.build_windows import (
     october_remap_lock, read_rater_map, read_remap_report,
 )
 from community_notes_early_graph_triage.data.graph_files import (
-    RELATION_VALUES, load_cutoff as _load, load_graph, rating_edges as _edges,
+    RELATION_VALUES, holdout_frame, load_cutoff as _load, load_graph, load_pool, rating_edges as _edges,
 )
 from community_notes_early_graph_triage.data.identity import CUTOFF_RECORD, cutoff_files, file_digest, read_record, write_record
+from community_notes_early_graph_triage.data.score_files import load_aligned_scores
 from community_notes_early_graph_triage.models.encoder import TypedEncoder
 from community_notes_early_graph_triage.models.heads import CountMeanHead
 from community_notes_early_graph_triage.paths import graph_dir as _data, ms as _ms, result_dir as _out
+from community_notes_early_graph_triage.study.archive_map import (
+    SEEDS, assert_checkpoint_depth, cutoff_dir, load_run_manifest, load_validated_method_scores,
+    method_allows_unsigned, output_root, sources_fingerprint, study_writer,
+    update_run_manifest,
+)
 from community_notes_early_graph_triage.study.artifacts import (
-    FitSource, activate_run, invalidate_result, scored_result, write_run_summary,
+    FitSource, _completed_result, activate_run, artifact_lock, invalidate_result,
+    read_result, scored_result, write_run_summary,
 )
 from community_notes_early_graph_triage.study.baseline_runs import score_baselines
 from community_notes_early_graph_triage.study.fit import _prepare, score_holdout
@@ -304,19 +311,278 @@ def score_october() -> None:
         write_run_summary(out / name, summary, signature)
 
 
-def _october_encoder(state, rows: list[int]):
-    model = TypedEncoder(len(rows) + 1)
-    own = model.state_dict()
-    for key, value in state.items():
-        if key == "rater.weight":
-            own[key] = torch.cat([value[rows], torch.zeros(1, value.shape[1])], dim=0)
-        else:
-            own[key] = value
+def _october_encoder(
+    state,
+    rows: list[int],
+    *,
+    mlp_depth: int = 1,
+    feature_indices: tuple[int, ...] | None = None,
+    n_features: int = 2,
+):
+    assert_checkpoint_depth(state, mlp_depth)
+    if feature_indices is not None:
+        model = TypedEncoder(
+            len(rows) + 1, mlp_depth=mlp_depth, feature_indices=feature_indices,
+        )
+    else:
+        model = TypedEncoder(len(rows) + 1, n_features=n_features, mlp_depth=mlp_depth)
+    own = dict(state)
+    raters = own["rater.weight"]
+    own["rater.weight"] = torch.cat([raters[rows], raters.new_zeros(1, raters.shape[1])], dim=0)
     model.load_state_dict(own)
     return model
 
 
-def _october_head(state):
-    model = CountMeanHead()
+def _october_head(state, *, mlp_depth: int = 1):
+    assert_checkpoint_depth(state, mlp_depth)
+    model = CountMeanHead(mlp_depth=mlp_depth)
     model.load_state_dict(state)
     return model
+
+
+def _selected_october_methods(manifest: dict, *, include_h: bool | None = None) -> list[tuple[str, int, str]]:
+    """Return (name, depth, kind) for methods selected for October transfer."""
+    depths = dict(manifest.get("verified_depths") or {})
+    selected = list(manifest.get("october_selected_methods") or ())
+    if not selected:
+        selected = ["G_mlp1", "G_mlp2"]
+        want_h = include_h if include_h is not None else True
+        if want_h:
+            selected.append("H_mlp2")
+    transfers = []
+    for name in selected:
+        if name not in depths:
+            raise SystemExit(f"manifest verified_depths is missing explicit depth for {name}")
+        kind = "head" if name.startswith("H") else "encoder"
+        transfers.append((name, int(depths[name]), kind))
+    return transfers
+
+
+def _depth_source(directory: Path, name: str, seed: int, graph: str, depth: int):
+    checkpoint = directory / f"seed_{seed}.pt"
+
+    def read_source(report):
+        if not report.get("artifact_sha256") and not method_allows_unsigned(name, directory):
+            return None
+        blob = torch.load(checkpoint, weights_only=True, map_location="cpu")
+        if report.get("seed") != seed or blob.get("seed") != seed or report.get("steps") != blob.get("steps"):
+            raise ValueError(f"inconsistent source metadata in {checkpoint}")
+        assert_checkpoint_depth(blob["state_dict"], depth)
+        return file_digest(checkpoint), blob
+
+    return read_result(checkpoint.with_suffix(".json"), checkpoint, graph=graph, reader=read_source)
+
+
+def validate_october_outputs(
+    transfers: list[tuple[str, int, str]],
+    method_map: dict[str, str],
+    *,
+    out: Path,
+    july_graph: str,
+    graph: str,
+    note_ids: pd.Series | None = None,
+) -> dict:
+    """Check each complete output generation against its July checkpoints."""
+    methods = {}
+    for name, depth, _kind in transfers:
+        source_dir = Path(method_map[name])
+        directory = out / name
+        active_path = directory / "active_run.json"
+        active = read_record(active_path) or {}
+        signature = active.get("run_signature")
+        seeds = []
+        for seed in SEEDS:
+            issues = []
+            recall = None
+            destination = directory / f"seed_{seed}.json"
+            try:
+                source = _depth_source(source_dir, name, seed, july_graph, depth)
+                if source is None:
+                    raise ValueError("source checkpoint rejected")
+                dependency, checkpoint = source
+                if not signature:
+                    raise ValueError("October generation is missing")
+                with artifact_lock(directory, shared=True):
+                    report = _completed_result(
+                        destination, destination.with_suffix(".parquet"), destination.with_suffix(".pt"),
+                        graph=graph, dependency=dependency, signature=signature,
+                    )
+                    if report is None or not report.get("artifact_sha256"):
+                        raise ValueError("October output missing or invalid")
+                    if (report.get("mlp_depth") != depth or report.get("seed") != seed
+                            or report.get("steps") != checkpoint["steps"]):
+                        raise ValueError("October output metadata disagrees with the source")
+                    if note_ids is not None:
+                        load_aligned_scores(destination.with_suffix(".parquet"), note_ids, exact=True)
+                    recall = float(report["holdout"]["at_frac"]["0.01"]["recall"])
+                    if not 0 <= recall <= 1:
+                        raise ValueError("invalid October recall")
+            except (OSError, ValueError, TypeError, RuntimeError, KeyError, pickle.UnpicklingError) as exc:
+                issues.append(str(exc))
+            seeds.append({"seed": seed, "ok": not issues, "issues": issues, "recall": recall})
+        n_ok = sum(row["ok"] for row in seeds)
+        methods[name] = {
+            "n_ok": n_ok, "n_expected": len(SEEDS), "seeds": seeds,
+            "status": "done" if n_ok == len(SEEDS) else "incomplete", "run_signature": signature,
+        }
+    return {"complete": all(row["status"] == "done" for row in methods.values()), "methods": methods}
+
+
+def _published_october_coverage(directory: Path) -> dict:
+    blob = load_graph(directory)
+    ids = _graph_rater_ids(blob)
+    if not ids or ids[-1] != OCTOBER_SENTINEL:
+        raise RuntimeError("October graph needs remapping. Prepare it with october-graph in a separate data directory.")
+    return _coverage(blob, len(ids) - 1)
+
+
+def _finish_october_reports(out, validation, transfers, coverage, note_ids, graph):
+    missing = []
+    for name in ("count", "mean", "newest"):
+        try:
+            load_validated_method_scores(name, out / name, note_ids, graph=graph, allow_unsigned=False)
+            recall = read_record(out / name / "metrics.json")["at_frac"]["0.01"]["recall"]
+            if not 0 <= float(recall) <= 1:
+                raise ValueError("invalid baseline recall")
+        except (ValueError, TypeError, KeyError):
+            missing.append(name)
+    if missing:
+        score_baselines(OCTOBER, 12, out=out, methods=tuple(missing))
+        for name in missing:
+            load_validated_method_scores(name, out / name, note_ids, graph=graph, allow_unsigned=False)
+    for name, depth, _kind in transfers:
+        method = validation["methods"][name]
+        summary = summarize_seeds(
+            [row["recall"] for row in method["seeds"]], metric="recall_at_0.01",
+            source="july-august refit", mlp_depth=depth, **coverage,
+        )
+        if read_record(out / name / "summary.json") != summary:
+            write_run_summary(out / name, summary, method["run_signature"])
+
+
+@study_writer
+def score_october_from_manifest(*, include_h: bool | None = None) -> None:
+    """Use verified July–August checkpoints and a read-only remapped October graph."""
+    manifest = load_run_manifest()
+    if manifest is None:
+        raise SystemExit("missing run_manifest.json; run verify-mlp first")
+    update_run_manifest(
+        {"october_depth_transfer": False}, invalidate=("october_validation", "october_methods"),
+    )
+    if manifest.get("verify_status") != "ok":
+        raise SystemExit("verify_status is not ok; refuse October transfer")
+    method_map = dict(manifest.get("method_map") or {})
+    transfers = _selected_october_methods(manifest, include_h=include_h)
+    selected_names = tuple(name for name, _, _ in transfers)
+    try:
+        for name in selected_names:
+            directory = Path(method_map[name])
+            for seed in SEEDS:
+                for suffix in (".json", ".pt"):
+                    part = directory / f"seed_{seed}{suffix}"
+                    if not part.is_file():
+                        raise FileNotFoundError(part)
+    except (KeyError, FileNotFoundError) as exc:
+        update_run_manifest({
+            "october_methods": list(selected_names),
+            "october_validation": {"complete": False, "blocker": str(exc)},
+        })
+        raise SystemExit(f"selected October source incomplete: {exc}") from exc
+
+    july_dir = _data("2026-07-01", 12)
+    oct_dir = _data(OCTOBER, 12)
+    out = cutoff_dir(output_root(), OCTOBER, 12)
+    graph, july_graph = graph_signature(oct_dir), graph_signature(july_dir)
+    sources = sources_fingerprint(method_map, selected_names, kind="checkpoints")
+    coverage = _published_october_coverage(oct_dir)
+    note_ids = holdout_frame(load_pool(oct_dir))["note_id"]
+    prior = validate_october_outputs(
+        transfers, method_map, out=out, july_graph=july_graph, graph=graph, note_ids=note_ids,
+    )
+
+    def finish(validation):
+        if validation["complete"]:
+            _finish_october_reports(out, validation, transfers, coverage, note_ids, graph)
+            if (graph_signature(oct_dir) != graph or graph_signature(july_dir) != july_graph
+                    or sources_fingerprint(method_map, selected_names, kind="checkpoints") != sources):
+                raise SystemExit("October inputs changed during transfer; rerun the command")
+        update_run_manifest({
+            "method_map": {f"october_{name}": str(out / name) for name in selected_names},
+            "october_methods": list(selected_names),
+            "october_depth_transfer": validation["complete"],
+            "october_validation": validation,
+        })
+        if not validation["complete"]:
+            raise SystemExit("October outputs failed validation; see the manifest for per-seed failures")
+
+    if prior["complete"]:
+        finish(prior)
+        print(f"october reuse ok for {', '.join(selected_names)} ({len(SEEDS) * len(transfers)} seeds)", flush=True)
+        return
+
+    july_data, july_notes, july_pool = _load(july_dir)
+    _degree_mask, fit_degree, loss_degree, _rows, _labels = _prepare(
+        july_data, july_pool, july_notes, _ms("2026-09-01"),
+    )
+    del july_data
+    july_raters = pd.read_parquet(july_dir / "rater_id_map.parquet")["rater_id"].astype(str).tolist()
+    oct_raters = pd.read_parquet(oct_dir / "rater_id_map.parquet")["rater_id"].astype(str).tolist()
+    july_index = {rater_id: i for i, rater_id in enumerate(july_raters)}
+    body = [rater_id for rater_id in oct_raters if rater_id != "__sentinel__"]
+    rows = [july_index[rater_id] for rater_id in body]
+    fit_oct = torch.cat([fit_degree.cpu()[rows], torch.zeros(1)])
+    loss_oct = torch.cat([loss_degree.cpu()[rows], torch.zeros(1)])
+    oct_data, oct_notes, oct_pool = _load(oct_dir)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    for name, depth, kind in transfers:
+        if prior["methods"].get(name, {}).get("status") == "done":
+            continue
+        source_dir = Path(method_map[name])
+        signature = run_signature(graph, f"october-{name}", july_graph=july_graph, mlp_depth=depth)
+        activate_run(out / name, signature)
+        for seed in SEEDS:
+            destination = out / name / f"seed_{seed}.json"
+            loaded = _depth_source(source_dir, name, seed, july_graph, depth)
+            if loaded is None:
+                invalidate_result(destination, signature)
+                continue
+            dependency, blob = loaded
+            if scored_result(
+                destination, destination.with_suffix(".pt"), signature=signature, dependency=dependency, graph=graph,
+            ) is not None:
+                continue
+            state = blob["state_dict"]
+            if kind == "head":
+                model = _october_head(state, mlp_depth=depth).to(device)
+            else:
+                model = _october_encoder(state, rows, mlp_depth=depth).to(device)
+            fitted = {
+                "seed": seed,
+                "steps": blob["steps"],
+                "batch_size": None,
+                "wall_seconds": 0.0,
+                "peak_rss_kb": peak_memory()["peak_rss_kb"],
+                "peak_gpu_bytes": peak_memory()["peak_gpu_bytes"],
+                "state_dict": model.state_dict(),
+                "model": model,
+                "data": oct_data,
+                "note_ids": oct_notes,
+                "pool": oct_pool,
+                "fit_degree": fit_oct,
+                "loss_degree": loss_oct,
+                "device": device,
+                "data_dir": oct_dir,
+                "graph_signature": graph,
+                "dependency_signature": dependency,
+                "run_signature": signature,
+                "mlp_depth": depth,
+            }
+            if "step_unit" in blob:
+                fitted["step_unit"] = blob["step_unit"]
+            report = score_holdout(fitted, _ms("2026-10-01"), destination)
+            print(f"october {name} seed {seed} recall@1% {report['holdout']['at_frac']['0.01']['recall']}", flush=True)
+            del model
+    finish(validate_october_outputs(
+        transfers, method_map, out=out, july_graph=july_graph, graph=graph, note_ids=note_ids,
+    ))

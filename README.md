@@ -22,17 +22,21 @@ python -m pip install -e '.[dev]'
 
 ## Tests
 
-Default suite, which skips the relational propagation contract:
+The default suite runs without a downloaded study archive.
 
 ```bash
 python -m pytest -q
 ```
 
-Run the PyG relational propagation contract separately (or run both suites at once with `python -m pytest -q -o addopts=`):
+Run the PyG propagation contract and the saved-study verification separately:
 
 ```bash
 python -m pytest -o addopts= -m relational_contract
+ARCHIVE_RESULTS_ROOT=/absolute/path/to/results RESULTS_ROOT=/absolute/path/to/results_next \
+  python -m pytest -o addopts= -m study_archive
 ```
+
+The second command also needs the December cutoff data under `DATA_ROOT`.
 
 ## Synthetic smoke
 
@@ -78,10 +82,27 @@ If a later CUDA out-of-memory error interrupts selection or refitting, the affec
 
 `step_unit` identifies whether `frozen_steps` counts full-graph optimizer steps or neighborhood-batch epochs. `ageG` refits a separate model at each cutoff and supplies the same age to every note in that fit. Its extra input changes the first layer's effective bias and its training parameterization.
 
+## Reproduce the selected depth-2 reports
+
+The [compact depth-2 bundle](report/depth2/README.md) contains the study results used in the draft. To regenerate those tables from individual scores, set `DATA_ROOT` to the prepared December cutoff data and choose separate input and output roots:
+
+```bash
+export ARCHIVE_RESULTS_ROOT=/absolute/path/to/results
+export RESULTS_ROOT=/absolute/path/to/results_next
+python -m community_notes_early_graph_triage.run_queue verify-mlp
+python -m community_notes_early_graph_triage.run_queue matched-mapped
+python -m community_notes_early_graph_triage.run_queue dropped-mapped
+python -m community_notes_early_graph_triage.run_queue seed-overlap
+python -m community_notes_early_graph_triage.run_queue subgroup
+python -m community_notes_early_graph_triage.run_queue october-depth
+```
+
+The archive contains the saved September depth study and baselines. The output root must already hold the saved depth-2 ablation bundles to regenerate the complete September tables. If you intend to train fresh ablations, run `depth2-ablations` before `verify-mlp`. October uses the prepared remapped graph and can reuse and summarize existing scores. The separate `october-graph` command prepares the graph when needed. Run it against a writable copy of the data if preserving the original cutoff.
+
 ## Report
 
 - [`ai_summary_of_results.md`](ai_summary_of_results.md) is a short reading of those results for a reviewer.
-- `report/results/` holds each `summary.json`, the deterministic `metrics.json` files, the camp, matched, dropped, and replay summaries, `selection.json`, `selection_R.json`, `selection_G_mlp.json`, `selection_G_mlp_lr.json`, `snapshot.json`, and `shards.json`.
+- `report/results/` holds each `summary.json`, the deterministic `metrics.json` files, the camp, matched, dropped, and replay summaries, selection records for the original runs, and the snapshot and shard manifests. The selected depth-2 summaries and selection records are under `report/depth2/`.
 - `report/figures/` holds the pipeline, the five-rater P/Q/R sketch, the signed-rater sample, the budget plot, the camp chart, the cutoff curves, and the month bars.
 
 The `figures` command writes to `project/final/figures/` in the course checkout or `figures/` in a standalone clone. Without a local results directory or an explicit `RESULTS_ROOT`, it reads bundled summaries. The signed-rater plot needs the local July graph, rater ID map and rank-2 seed-0 factors; when those inputs are absent, it skips that plot.

@@ -46,6 +46,27 @@ def test_queue_cli_dispatch_keeps_the_study_order(monkeypatch, command, expected
     assert seen == expected
 
 
+def test_queue_cli_verify_mlp(monkeypatch):
+    seen = []
+
+    def fake_verify():
+        seen.append("verify_g_mlp")
+        return {"status": "ok"}
+
+    import community_notes_early_graph_triage.study.verify_mlp as verify_mlp
+
+    monkeypatch.setattr(verify_mlp, "verify_g_mlp", fake_verify)
+    monkeypatch.setattr(sys, "argv", ["run_queue", "verify-mlp"])
+    # Import path used inside run_queue.main
+    monkeypatch.setitem(
+        sys.modules,
+        "community_notes_early_graph_triage.study.verify_mlp",
+        verify_mlp,
+    )
+    run_queue.main()
+    assert seen == ["verify_g_mlp"]
+
+
 def test_queue_cli_rejects_an_unknown_command(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["run_queue", "unknown"])
     with pytest.raises(SystemExit, match="unknown command unknown"):

@@ -5,6 +5,9 @@ from __future__ import annotations
 import torch
 from torch import nn
 
+from community_notes_early_graph_triage.config import ENCODER_WIDTH
+from community_notes_early_graph_triage.models.encoder import build_score_mlp
+
 
 class ExtraFeatures(nn.Module):
     """Append frozen columns to note features, then call the inner encoder."""
@@ -28,11 +31,12 @@ class ExtraFeatures(nn.Module):
 
 
 class CountMeanHead(nn.Module):
-    """Linear(2, 16), ReLU, Linear(16, 1) on early count and early mean."""
+    """MLP on early count and early mean; optional deeper head for ablations."""
 
-    def __init__(self) -> None:
+    def __init__(self, mlp_depth: int = 1, width: int = ENCODER_WIDTH) -> None:
         super().__init__()
-        self.mlp = nn.Sequential(nn.Linear(2, 16), nn.ReLU(), nn.Linear(16, 1))
+        self.mlp_depth = int(mlp_depth)
+        self.mlp = build_score_mlp(2, width, self.mlp_depth)
         self.initialize()
 
     def initialize(self) -> None:

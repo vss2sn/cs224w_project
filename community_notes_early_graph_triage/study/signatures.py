@@ -60,7 +60,8 @@ def model_signature(factory) -> str:
         "modules": repr(model),
         "options": [
             {name: getattr(module, name) for name in (
-                "hops", "positive_alpha", "shared_positive_alpha", "age_hours", "use_features", "mlp_depth",
+                "hops", "positive_alpha", "shared_positive_alpha", "age_hours", "use_features",
+                "mlp_depth", "feature_indices", "n_features",
             ) if hasattr(module, name)}
             for module in model.modules()
         ],

@@ -35,14 +35,23 @@ class TypedEncoder(nn.Module):
         n_features: int = 2,
         age_hours: float | None = None,
         mlp_depth: int = 1,
+        feature_indices: tuple[int, ...] | None = None,
     ):
         super().__init__()
         if width != ENCODER_WIDTH or ENCODER_HOPS != 1:
             raise ValueError("encoder width and hop count are fixed in community_notes_early_graph_triage.config and are not a search")
         self.age_hours = None if age_hours is None else float(age_hours)
         self.mlp_depth = int(mlp_depth)
+        if feature_indices is None:
+            if n_features < 0:
+                raise ValueError("n_features must be non-negative")
+            self.feature_indices = tuple(range(int(n_features)))
+        else:
+            self.feature_indices = tuple(int(index) for index in feature_indices)
+            n_features = len(self.feature_indices)
         if self.age_hours is not None:
             n_features += 1
+        self.n_features = int(n_features)
         self.rater = nn.Embedding(n_raters, width)
         self.conv = OrderedNoteConv()
         self.alpha = nn.Parameter(torch.empty(len(RELATIONS)))
@@ -70,16 +79,20 @@ class TypedEncoder(nn.Module):
         ``loss_degree`` is the rater's count of ratings on loss notes. A rater
         with none is left out, even if ``fit_degree`` is positive.
         """
-        features = data["note"].x
+        base = data["note"].x
+        if self.feature_indices:
+            features = base[:, list(self.feature_indices)]
+        else:
+            features = base[:, :0]
         if self.age_hours is not None:
-            age = torch.full((features.shape[0], 1), self.age_hours, device=features.device, dtype=features.dtype)
+            age = torch.full((base.shape[0], 1), self.age_hours, device=base.device, dtype=base.dtype)
             features = torch.cat([features, age], dim=1)
         fit_degree = data["rater"].fit_degree
         loss_degree = data["rater"].loss_degree
         note_degree = data["note"].degree
         width = self.rater.embedding_dim
-        n_notes = features.shape[0]
-        aggregated = torch.zeros(n_notes, width, device=features.device, dtype=features.dtype)
+        n_notes = base.shape[0]
+        aggregated = torch.zeros(n_notes, width, device=base.device, dtype=base.dtype)
         for index, relation in enumerate(RELATIONS):
             aggregated = self.conv(
                 self.rater,

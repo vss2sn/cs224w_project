@@ -29,6 +29,7 @@ from community_notes_early_graph_triage.study.artifacts import publish_scored_re
     ],
 )
 def test_score_reader_follows_each_publishers_bundle(tmp_path, monkeypatch, name, window, companion):
+    monkeypatch.setenv("ARCHIVE_RESULTS_ROOT", str(tmp_path))
     monkeypatch.setattr(assemble, "graph_dir", lambda *_: tmp_path / "data")
     dest = tmp_path / name
     dest.mkdir()
@@ -64,6 +65,7 @@ def test_score_reader_follows_each_publishers_bundle(tmp_path, monkeypatch, name
 
 
 def test_matched_dropped_and_replay_ignore_orphan_scores(tmp_path, monkeypatch):
+    monkeypatch.setenv("ARCHIVE_RESULTS_ROOT", str(tmp_path))
     ids = [str(i) for i in range(20)]
     pool = pd.DataFrame({
         "note_id": ids,

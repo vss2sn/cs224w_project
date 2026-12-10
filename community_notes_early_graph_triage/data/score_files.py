@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 
-def load_aligned_scores(path: Path, note_ids: pd.Series) -> np.ndarray:
+def load_aligned_scores(path: Path, note_ids: pd.Series, *, exact: bool = False) -> np.ndarray:
     """Load one finite float64 score per holdout row, in holdout order."""
     frame = pd.read_parquet(path)
     if not {"note_id", "score"}.issubset(frame.columns):
@@ -23,6 +23,9 @@ def load_aligned_scores(path: Path, note_ids: pd.Series) -> np.ndarray:
     if missing.any():
         examples = ids[missing].unique()[:5].tolist()
         raise ValueError(f"{path}: missing scores for holdout note IDs {examples}")
+
+    if exact and (len(scores) != len(ids) or ids.duplicated().any()):
+        raise ValueError(f"{path}: score IDs differ from the holdout cohort")
 
     try:
         aligned = scores.iloc[positions].to_numpy(dtype=np.float64, na_value=np.nan)

@@ -21,9 +21,10 @@ dev = ["pytest"]
 
 [tool.pytest.ini_options]
 markers = [
+  "study_archive: integration tests that use the saved study data and scores",
   "relational_contract: propagation contract for RelationalEncoder",
 ]
-addopts = "-m \"not relational_contract\""
+addopts = "-m \"not relational_contract and not study_archive\""
 
 [tool.setuptools.packages.find]
 include = ["community_notes_early_graph_triage*"]

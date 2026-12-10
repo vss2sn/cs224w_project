@@ -68,6 +68,7 @@ class _Attempt:
             root / path.relative_to(directory): path for path in sorted(directory.rglob("*.json"))
             if not path.name.startswith(".")
         } if root is not None else {}
+        self.before_publish = []
         self.after_publish = []
 
     def stage(self, destination: Path) -> Path:
@@ -116,6 +117,8 @@ class _Attempt:
                 os.replace(link, destination)
 
     def publish(self) -> None:
+        for action in self.before_publish:
+            action()
         groups = {}
         for destination, path in self.paths.items():
             groups.setdefault(destination.parent, {})[destination] = path

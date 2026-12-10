@@ -1,0 +1,55 @@
+{
+  "split": {
+    "fit": "July 2026",
+    "validation": "August 2026"
+  },
+  "depth_search": {
+    "status": "done",
+    "regime": "full_graph",
+    "batch_size": null,
+    "cap": 7600
+  },
+  "ablation_search": {
+    "status": "done",
+    "regime": "full_graph",
+    "batch_size": null,
+    "step_unit": "optimizer_step",
+    "cap": 7600
+  },
+  "selected_depths": {
+    "1": {
+      "frozen_steps": 780,
+      "august_loss": 0.21504764258861542
+    },
+    "2": {
+      "frozen_steps": 480,
+      "august_loss": 0.18257799744606018
+    },
+    "3": {
+      "frozen_steps": 240,
+      "august_loss": 0.22973360617955527
+    },
+    "5": {
+      "frozen_steps": 200,
+      "august_loss": 0.2000841498374939
+    },
+    "10": {
+      "frozen_steps": 240,
+      "august_loss": 0.23427826662858328
+    }
+  },
+  "depth2_ablations": {
+    "H_mlp2": {
+      "frozen_steps": 7600,
+      "august_loss": 0.06488074610630672
+    },
+    "C_mlp2": {
+      "frozen_steps": 1120,
+      "august_loss": 0.1828112651904424
+    },
+    "G_mean_mlp2": {
+      "frozen_steps": 600,
+      "august_loss": 0.17234395444393158
+    }
+  }
+}

@@ -30,6 +30,7 @@ def test_fewer_than_two_fitted_raters_cannot_assign_a_camp(fitted):
 
 
 def test_october_camps_ignore_unfitted_july_raters_and_accept_transferred_scores(tmp_path, monkeypatch):
+    monkeypatch.setenv("ARCHIVE_RESULTS_ROOT", str(tmp_path))
     july, october = "2026-07-01", "2026-10-01"
     monkeypatch.setattr(camps, "result_dir", lambda window, cutoff: tmp_path / "results" / window)
     monkeypatch.setattr(camps, "graph_dir", lambda window, cutoff: tmp_path / "data" / window)

@@ -96,6 +96,12 @@ def write_json(path: Path, payload: dict) -> None:
     write_record(path, _jsonable(payload))
 
 
+RATING_COUNT_BINS = ("0", "1", "2-4", "5-9", "10+")
+SPARSE_BINS = ("0", "1", "2-4", "5-9")
+SPARSE_LABEL = "<10"
+SUBGROUP_BUDGETS = (0.01, 0.05, 0.10)
+
+
 def rating_count_bin(counts: np.ndarray) -> np.ndarray:
     """Bins for the early-rating-count stratification: 0, 1, 2-4, 5-9, and 10+."""
     counts = np.asarray(counts)
@@ -105,6 +111,105 @@ def rating_count_bin(counts: np.ndarray) -> np.ndarray:
     bins[(counts >= 2) & (counts <= 4)] = "2-4"
     bins[(counts >= 5) & (counts <= 9)] = "5-9"
     return bins
+
+
+def sparse_rating_mask(strata: np.ndarray) -> np.ndarray:
+    """True for notes with fewer than 10 early ratings."""
+    strata = np.asarray(strata)
+    return np.isin(strata, SPARSE_BINS)
+
+
+def attribute_captures_by_bin(
+    scores: np.ndarray,
+    y_true: np.ndarray,
+    strata: np.ndarray,
+    k: int,
+    *,
+    bin_order: tuple[str, ...] = RATING_COUNT_BINS,
+) -> dict:
+    """Decompose full-queue expected positives at global K by rating-count bin.
+
+    Notes strictly above the boundary score contribute fully. Notes on the
+    tied boundary contribute ``slots / n_tie`` each under the same uniform draw
+    used by ``tie_capture``. Bin totals therefore sum to the full-queue expected
+    capture.
+    """
+    scores = np.asarray(scores, dtype=np.float64)
+    y_true = np.asarray(y_true).astype(np.int8)
+    strata = np.asarray(strata)
+    captured = tie_capture(scores, y_true, k)
+    total_positive = int(y_true.sum())
+    n_pool = int(len(y_true))
+    k = min(int(k), n_pool)
+    if k <= 0:
+        empty = {
+            name: {
+                "n_notes": int((strata == name).sum()),
+                "n_positive": int(y_true[strata == name].sum()),
+                "positives_expected": 0.0,
+            }
+            for name in bin_order
+        }
+        return {
+            "k": 0,
+            "n_pool": n_pool,
+            "n_positive": total_positive,
+            "positives_expected": 0.0,
+            "by_bin": empty,
+        }
+    boundary = captured["boundary_score"]
+    above = scores > boundary
+    tied = scores == boundary
+    n_tie = int(tied.sum())
+    slots = int(captured["slots_from_tie"])
+    by_bin = {}
+    for name in bin_order:
+        mask = strata == name
+        pos_above = float(y_true[above & mask].sum())
+        pos_tie = float(y_true[tied & mask].sum())
+        expected = pos_above + (slots * pos_tie / n_tie if n_tie else 0.0)
+        by_bin[name] = {
+            "n_notes": int(mask.sum()),
+            "n_positive": int(y_true[mask].sum()),
+            "positives_expected": float(expected),
+        }
+    return {
+        "k": k,
+        "n_pool": n_pool,
+        "n_positive": total_positive,
+        "positives_expected": float(captured["positives_expected"]),
+        "boundary_score": captured["boundary_score"],
+        "n_tied": captured["n_tied"],
+        "slots_from_tie": captured["slots_from_tie"],
+        "by_bin": by_bin,
+    }
+
+
+def evaluate_group_ranking(
+    y_positive: np.ndarray,
+    y_labeled: np.ndarray,
+    scores: np.ndarray,
+    hours: np.ndarray,
+    mask: np.ndarray,
+    *,
+    fractions: tuple[float, ...] = SUBGROUP_BUDGETS,
+    note_ids: np.ndarray | None = None,
+    group: str | None = None,
+) -> dict:
+    """Rank only inside ``mask``; K is a fraction of the masked pool size."""
+    mask = np.asarray(mask, dtype=bool)
+    ids = None if note_ids is None else np.asarray(note_ids)[mask]
+    report = evaluate_scores(
+        y_positive[mask],
+        y_labeled[mask],
+        scores[mask],
+        hours[mask],
+        fractions,
+        note_ids=ids,
+    )
+    if group is not None:
+        report["group"] = group
+    return report
 
 
 def note_tie_break(note_ids: pd.Series) -> np.ndarray:

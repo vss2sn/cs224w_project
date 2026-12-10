@@ -105,7 +105,7 @@ def fill_saved_score_bins(root: Path | None = None, *, allow_unsigned: bool = Fa
     return updated
 
 
-def score_baselines(window: str, cutoff: int) -> None:
+def score_baselines(window: str, cutoff: int, *, out: Path | None = None, methods: tuple[str, ...] | None = None) -> None:
     data_dir = _data(window, cutoff)
     graph = graph_signature(data_dir)
     blob = load_graph(data_dir)
@@ -119,7 +119,7 @@ def score_baselines(window: str, cutoff: int) -> None:
     mean_score = np.where(count > 0, mean, -1.0)
     y_positive, y_labeled, hours = outcome_targets(holdout)
     note_ids = holdout["note_id"].to_numpy()
-    out = _out(window, cutoff)
+    out = _out(window, cutoff) if out is None else out
     strata = rating_count_bin(count)
     cache: dict = {}
     for name, scores in (
@@ -127,6 +127,8 @@ def score_baselines(window: str, cutoff: int) -> None:
         ("mean", mean_helpfulness_scores(mean_score)),
         ("newest", newest_first_scores(holdout["created_ms"].to_numpy())),
     ):
+        if methods is not None and name not in methods:
+            continue
         destination = out / name
         signature = run_signature(graph, name)
         activate_run(destination, signature)

@@ -15,7 +15,8 @@ from community_notes_early_graph_triage.study.october import remap_october, scor
 def main() -> None:
     command = sys.argv[1] if len(sys.argv) > 1 else "baselines"
     args = sys.argv[2:]
-    if args and (command not in ("summarize", "strata") or args != ["--allow-unsigned"]):
+    allow_unsigned_cmds = {"summarize", "strata", "matched-mapped", "dropped-mapped"}
+    if args and (command not in allow_unsigned_cmds or args != ["--allow-unsigned"]):
         raise SystemExit(f"unexpected arguments for run_queue {command}: {' '.join(args)}")
     options = {"allow_unsigned": True} if args else {}
     if command == "baselines":
@@ -49,6 +50,10 @@ def main() -> None:
         from community_notes_early_graph_triage.study.feature_heads import transfer_october_factors
 
         transfer_october_factors()
+    elif command == "october-depth":
+        from community_notes_early_graph_triage.study.october import score_october_from_manifest
+
+        score_october_from_manifest()
     elif command == "heads":
         from community_notes_early_graph_triage.study.feature_heads import run_heads
 
@@ -63,6 +68,32 @@ def main() -> None:
         summarize_primary(**options)
     elif command == "strata":
         print(f"updated {fill_saved_score_bins(**options)}", flush=True)
+    elif command == "verify-mlp":
+        from community_notes_early_graph_triage.study.verify_mlp import verify_g_mlp
+
+        report = verify_g_mlp()
+        if report["status"] != "ok":
+            raise SystemExit(f"verify-mlp failed: {report['error']}")
+    elif command == "subgroup":
+        from community_notes_early_graph_triage.study.subgroup_tables import build_subgroup_tables
+
+        build_subgroup_tables()
+    elif command == "depth2-ablations":
+        from community_notes_early_graph_triage.study.depth2_ablations import run_depth2_ablations
+
+        run_depth2_ablations()
+    elif command == "matched-mapped":
+        from community_notes_early_graph_triage.report.assemble import matched_from_manifest
+
+        matched_from_manifest(**({} if not options else {"allow_unsigned": True}))
+    elif command == "dropped-mapped":
+        from community_notes_early_graph_triage.report.assemble import dropped_from_manifest
+
+        dropped_from_manifest(**({} if not options else {"allow_unsigned": True}))
+    elif command == "seed-overlap":
+        from community_notes_early_graph_triage.study.seed_overlap import write_seed_overlap
+
+        write_seed_overlap()
     else:
         raise SystemExit(f"unknown command {command}")
 
