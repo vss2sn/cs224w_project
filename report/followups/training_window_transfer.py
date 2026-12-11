@@ -42,7 +42,14 @@ FIXED_HORIZON = 72
 
 
 def read_training():
-    """Merge the archived 12-hour training inputs without using holdout ratings."""
+    """Merge the three archived hour-12 graphs into a shared training index.
+
+    Each edge's note index is a row in the returned table of labeled notes.
+    The vocabulary gives each rater the same embedding row in both fits.
+    Each window's degree series counts votes on *all* notes in that window,
+    including notes whose status does not enter the training loss. The source
+    graph signatures identify the inputs used for the saved checkpoints.
+    """
     notes, edges = [], []
     degree_parts = {name: [] for name in DATES}
     sources = {}
@@ -88,7 +95,12 @@ def read_training():
 
 
 def operators(rater, note, relation, counts, fit, supported):
-    """One normalized sparse matrix per rating type, with gradients only through embeddings."""
+    """Build one note-by-rater matrix for each rating type in RELATIONS order.
+
+    A supported rater contributes 1 / sqrt(rater fit degree × note count).
+    The note count includes every early vote, even from raters whose messages
+    are omitted. Multiplying by the embedding table sums messages per note.
+    """
     matrices = []
     for key in range(len(RELATIONS)):
         keep = (relation == key) & supported[rater]
@@ -103,6 +115,15 @@ def operators(rater, note, relation, counts, fit, supported):
 
 
 def features_and_operators(notes, edges, vocabulary, degrees, start):
+    """Build the supervised inputs for notes created in [start, END).
+
+    Features (early rating count, mean helpfulness), binary labels, and matrix
+    rows follow the selected notes in their original order. Matrix columns and
+    the two returned rater arrays follow the shared vocabulary. The first
+    array gives each rater's fit degree across the window. The second marks
+    raters with at least one vote on a selected labeled note. Only those
+    raters supply learned messages.
+    """
     selected = notes["created_ms"].between(ms(start), ms(END), inclusive="left").to_numpy()
     offset = np.full(len(notes), -1, dtype=np.int64)
     offset[selected] = np.arange(selected.sum())
@@ -122,6 +143,14 @@ def features_and_operators(notes, edges, vocabulary, degrees, start):
 
 
 def graph_score(model, features, matrices, prior=None):
+    """Return one sigmoid score per note, in feature-row order.
+
+    Each relation matrix sums normalized rater embeddings for the same notes.
+    Alpha weights those sums by vote type. The optional prior is an already
+    weighted contribution for unseen raters, shaped (notes, embedding width).
+    Beta scales the combined graph vector before the MLP reads it alongside
+    the note's early count and mean helpfulness.
+    """
     latent = sum(model.alpha[i] * torch.sparse.mm(op, model.rater.weight) for i, op in enumerate(matrices))
     if prior is not None:
         latent = latent + prior
@@ -188,6 +217,14 @@ def fit_or_load(path, method, seed, features, labels, matrices, n_raters):
 
 
 def test_inputs(month, ratings_path):
+    """Assemble the frozen-fit evaluation queue in pool-row order.
+
+    Each retained rating carries a rater ID, a destination row in the pool,
+    and a vote type. Count and mean use all retained ratings. The final two
+    arrays mark notes whose first recorded exit was Helpful by hour 72 and
+    notes old enough for the full 72 hours to be observable, respectively.
+    The snapshot-Helpful outcome is available separately in the pool.
+    """
     start, end = MONTHS[month]
     status = load_status(snapshot_dir() / "noteStatusHistory-00000.zip")
     observation_edge = status["createdAtMillis"].max()
@@ -212,6 +249,12 @@ def test_inputs(month, ratings_path):
 
 
 def metrics(y, keep, scores):
+    """Rank only the kept notes, allocating 1% of that group's size as slots.
+
+    Each method supplies one score vector per run. Boundary ties receive
+    fractional credit. Recall divides mean captures by positives in the
+    group, and the G2–H2 differences pair runs with the same seed.
+    """
     n = int(keep.sum())
     positive = int(y[keep].sum())
     if not n or not positive:
