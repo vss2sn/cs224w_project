@@ -1,12 +1,22 @@
 # Early-graph triage for Community Notes
 
-The study ranks notes with no recorded exit from Needs More Ratings by their cutoff. A note that left this status and returned by the cutoff is outside the study cohort. Publication stays with X's scorer. A positive label is the snapshot status `CURRENTLY_RATED_HELPFUL`. Recall@K measures the share of snapshot-Helpful notes in this cohort captured in the top K.
+This project ranks unresolved Community Notes for contributor review using the ratings available 12 hours after each note was written. A note enters the queue if it has no recorded exit from Needs More Ratings by the cutoff. X's Community Notes scoring system assigns official statuses. Recall@K measures the share of notes labeled `CURRENTLY_RATED_HELPFUL` in the December snapshot that appear in the first K review slots of the queue.
 
-The primary cutoff is 12 hours after note creation. Training uses notes created in July and August 2026; September is the scored queue. March and June are separate cohorts, and October reuses the July–August fit without further training. All are retrospective evaluations with outcomes from the 5 December 2026 snapshot, not point-in-time backtests. The observation edge is the newest note-creation time in that file, `2026-12-03T04:46:59.975Z`.
+The primary comparison uses July 2026 for training, August for selecting the number of training steps, and July and August together for the final fit. September and October use those same frozen weights. March and June use separate fits. A follow-up compares July–September and March–September training windows on the October and November queues. All evaluations use outcomes from the 5 December 2026 snapshot. The latest note-creation time in that file is `2026-12-03T04:46:59.975Z`.
 
-Every graph run put more snapshot-Helpful notes near the front of the September queue than newest-first. Earlier exposure could shorten time to Helpful if raters work from that queue and cast enough of the same votes sooner. Measuring that speedup would require a live randomized experiment on X; the historical replay does not redirect raters.
+At a 1% review budget, the graph model (G₂) retrieved more snapshot-Helpful notes on average than the count-and-mean model (H₂) in both September and October. H₂ led at 5% and 10% in both months. Measuring whether these rankings help notes reach Helpful sooner would require a live test.
 
-See [`ai_summary_of_results.md`](ai_summary_of_results.md) for the ranking results, the later-withdrawn-note tradeoff, and what the replay measures. The bundled JSON files document the aggregate results; the full budget breakdown for trained models uses the original per-seed reports.
+## Reproduce the September 1% shortlist
+
+From the code repository root (`project/code` in the course checkout), run this with Python 3.11 or newer. It needs only the standard library and the [bundled per-run counts](report/depth2/september-subgroup.json).
+
+```bash
+python3 scripts/quick_start.py
+```
+
+At hour 12, the September queue had 102,229 notes, including 3,305 snapshot-Helpful notes. In 1,022 review slots, G2 captured 230.6 expected Helpful notes (6.98% recall), H2 captured 205.9 (6.23%), and newest-first captured 33.0 (1.00%). The command averages the five trained runs after tied scores receive fractional credit. Newest-first has one deterministic result.
+
+The [companion analyses](report/followups/README.md) include scripts and saved results for exact vote-mix matching, historical timing, shortlists for sparsely rated notes, frozen-weight transfer, and the October and November experiments on training history and unseen raters. To train an encoder on synthetic data, see [Synthetic smoke](#synthetic-smoke).
 
 ## Setup
 
@@ -104,19 +114,21 @@ The archive contains the saved September depth study and baselines. The output r
 
 ## Report
 
-- [`ai_summary_of_results.md`](ai_summary_of_results.md) is a short reading of those results for a reviewer.
+- The [results summary](summary.md) covers the original graph-model comparison, the depth-2 results, later-withdrawn notes, and the historical replay.
 - `report/results/` holds each `summary.json`, the deterministic `metrics.json` files, the camp, matched, dropped, and replay summaries, selection records for the original runs, and the snapshot and shard manifests. The selected depth-2 summaries and selection records are under `report/depth2/`.
 - `report/figures/` holds the pipeline, the five-rater P/Q/R sketch, the signed-rater sample, the budget plot, the camp chart, the cutoff curves, and the month bars.
 
 The `figures` command writes to `project/final/figures/` in the course checkout or `figures/` in a standalone clone. Without a local results directory or an explicit `RESULTS_ROOT`, it reads bundled summaries. The signed-rater plot needs the local July graph, rater ID map and rank-2 seed-0 factors; when those inputs are absent, it skips that plot.
 
-Recall@K in those files is a snapshot status. A stochastic range is five runs, seeds 0–4. The milestone directory and the 8 November extract are not inputs to these commands.
+Recall@K uses the December snapshot status as its outcome. Ranges across training runs cover seeds 0–4.
 
 Matched summaries distinguish pooled recall (total captured positives divided by total positives across groups) from the note-count-weighted mean of group recalls. The grouping fixes count and mean, not the distribution of vote types or the identities of the raters. `positives_captured_draw_mean` is the mean number captured across tie draws; older reports call the same count `recall_draw_mean`. The descriptive replay counts only snapshot-Helpful notes whose first exit was Helpful by hour 48 and whose entire eligible rating pile was paid for. Its recall denominator is all snapshot-Helpful notes in the queue.
 
 The snapshot records first, latest, and current statuses. A dropped note has a recorded Helpful status and a different snapshot status. Some intermediate Helpful statuses can be missing. New dropped reports include each method's completion status and the seed IDs that produced its rows.
 
 ## Code layout and parity checks
+
+Within `community_notes_early_graph_triage/`:
 
 - `data/` reads the December snapshot and writes typed `HeteroData` graphs and pool tables.
 - `models/` defines the PyG `MessagePassing` encoders, neural heads, and factor models.

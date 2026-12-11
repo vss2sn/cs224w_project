@@ -1,0 +1,1159 @@
+{
+  "month": "november",
+  "checkpoint_run_signature": "62cf22617356d81865401e9455e6155c13c08522828b5c67d91690c650fd4ccc",
+  "holdout_ratings_sha256": "1dd9418e9aedcdec0b7fa1aaa9ff0583734fb9e3ea3d427851760768b42ab50b",
+  "full_queue": {
+    "notes": 105197,
+    "positives": 3200,
+    "budgets": {
+      "1": {
+        "slots": 1052,
+        "captures": {
+          "G2_july": {
+            "by_seed": [
+              244.0,
+              210.33333333333331,
+              246.0,
+              199.0,
+              237.0
+            ],
+            "mean": 227.26666666666665,
+            "sample_sd": 21.280403087243336
+          },
+          "G2_march": {
+            "by_seed": [
+              255.0,
+              250.27272727272725,
+              268.0,
+              225.27272727272728,
+              260.0
+            ],
+            "mean": 251.70909090909092,
+            "sample_sd": 16.170246117611573
+          },
+          "H2_march": {
+            "by_seed": [
+              216.875,
+              220.54140127388536,
+              216.2,
+              220.0,
+              221.4341085271318
+            ],
+            "mean": 219.01010196020343,
+            "sample_sd": 2.3267959171890986
+          },
+          "G2_march_masked": {
+            "by_seed": [
+              249.0,
+              216.0,
+              239.0,
+              201.0,
+              238.0
+            ],
+            "mean": 228.6,
+            "sample_sd": 19.578048932414077
+          },
+          "G2_march_prior": {
+            "by_seed": [
+              261.0,
+              254.87272727272725,
+              279.0,
+              242.33333333333331,
+              272.0
+            ],
+            "mean": 261.8412121212121,
+            "sample_sd": 14.38271294257845
+          }
+        },
+        "longer_training_delta": {
+          "by_seed": [
+            11.0,
+            39.93939393939394,
+            22.0,
+            26.27272727272728,
+            23.0
+          ],
+          "mean": 24.442424242424245,
+          "sample_sd": 10.395321932965366
+        },
+        "additional_rater_delta": {
+          "by_seed": [
+            6.0,
+            34.27272727272725,
+            29.0,
+            24.27272727272728,
+            22.0
+          ],
+          "mean": 23.109090909090906,
+          "sample_sd": 10.661082388104424
+        },
+        "shared_default_delta": {
+          "by_seed": [
+            6.0,
+            4.599999999999994,
+            11.0,
+            17.060606060606034,
+            12.0
+          ],
+          "mean": 10.132121212121206,
+          "sample_sd": 4.998121593899173
+        },
+        "mean_reallocated_slots": 402.8348484848485,
+        "mean_added_helpful": 97.73939393939395,
+        "mean_removed_helpful": 74.63030303030303,
+        "by_outcome": {
+          "dropped": {
+            "added_slots": 21.342424242424244,
+            "removed_slots": 12.6
+          },
+          "negative": {
+            "added_slots": 0.0,
+            "removed_slots": 0.0
+          },
+          "positive": {
+            "added_slots": 97.73939393939395,
+            "removed_slots": 74.63030303030303
+          },
+          "returned": {
+            "added_slots": 0.0,
+            "removed_slots": 0.0
+          },
+          "unresolved": {
+            "added_slots": 283.7530303030303,
+            "removed_slots": 315.6045454545455
+          }
+        },
+        "capture_delta_by_group": {
+          "0\u20139 ratings": 0.6,
+          "10\u201319 ratings": -1.7575757575757578,
+          "20\u201349 ratings": 10.454545454545453,
+          "50+ ratings": 13.812121212121212,
+          "at least one additional rater": 45.666666666666664,
+          "no additional rater": -22.557575757575755
+        }
+      },
+      "5": {
+        "slots": 5260,
+        "captures": {
+          "G2_july": {
+            "by_seed": [
+              934.0,
+              823.0,
+              942.0,
+              799.0,
+              957.0
+            ],
+            "mean": 891.0,
+            "sample_sd": 73.98310617972187
+          },
+          "G2_march": {
+            "by_seed": [
+              992.0,
+              939.0,
+              1003.5,
+              873.0,
+              991.0
+            ],
+            "mean": 959.7,
+            "sample_sd": 54.51330112917397
+          },
+          "H2_march": {
+            "by_seed": [
+              987.1538461538462,
+              957.6666666666666,
+              976.4464751958225,
+              980.9368421052632,
+              982.7467362924282
+            ],
+            "mean": 976.9901132828053,
+            "sample_sd": 11.464161267218763
+          },
+          "G2_march_masked": {
+            "by_seed": [
+              961.0,
+              850.0,
+              947.0,
+              815.0,
+              912.0
+            ],
+            "mean": 897.0,
+            "sample_sd": 62.757469674931926
+          },
+          "G2_march_prior": {
+            "by_seed": [
+              1012.5,
+              980.0,
+              1057.6666666666665,
+              912.0,
+              1066.0
+            ],
+            "mean": 1005.6333333333333,
+            "sample_sd": 62.894797523766236
+          }
+        },
+        "longer_training_delta": {
+          "by_seed": [
+            58.0,
+            116.0,
+            61.5,
+            74.0,
+            34.0
+          ],
+          "mean": 68.7,
+          "sample_sd": 30.14879765430124
+        },
+        "additional_rater_delta": {
+          "by_seed": [
+            31.0,
+            89.0,
+            56.5,
+            58.0,
+            79.0
+          ],
+          "mean": 62.7,
+          "sample_sd": 22.487774456357393
+        },
+        "shared_default_delta": {
+          "by_seed": [
+            20.5,
+            41.0,
+            54.166666666666515,
+            39.0,
+            75.0
+          ],
+          "mean": 45.9333333333333,
+          "sample_sd": 20.19852854926702
+        },
+        "mean_reallocated_slots": 1515.58,
+        "mean_added_helpful": 237.7,
+        "mean_removed_helpful": 175.0,
+        "by_outcome": {
+          "dropped": {
+            "added_slots": 61.8,
+            "removed_slots": 37.6
+          },
+          "negative": {
+            "added_slots": 0.0,
+            "removed_slots": 0.0
+          },
+          "positive": {
+            "added_slots": 237.7,
+            "removed_slots": 175.0
+          },
+          "returned": {
+            "added_slots": 0.0,
+            "removed_slots": 1.4
+          },
+          "unresolved": {
+            "added_slots": 1216.08,
+            "removed_slots": 1301.58
+          }
+        },
+        "capture_delta_by_group": {
+          "0\u20139 ratings": -3.8,
+          "10\u201319 ratings": 1.2,
+          "20\u201349 ratings": 26.7,
+          "50+ ratings": 38.6,
+          "at least one additional rater": 120.1,
+          "no additional rater": -57.4
+        }
+      },
+      "10": {
+        "slots": 10520,
+        "captures": {
+          "G2_july": {
+            "by_seed": [
+              1460.0,
+              1296.0,
+              1489.0,
+              1312.0,
+              1486.0
+            ],
+            "mean": 1408.6,
+            "sample_sd": 96.31614610230208
+          },
+          "G2_march": {
+            "by_seed": [
+              1589.0,
+              1488.3333333333335,
+              1614.0,
+              1444.0,
+              1564.0
+            ],
+            "mean": 1539.8666666666668,
+            "sample_sd": 71.30630329002398
+          },
+          "H2_march": {
+            "by_seed": [
+              1708.9780219780218,
+              1651.0,
+              1705.5,
+              1715.4,
+              1695.0288335517694
+            ],
+            "mean": 1695.1813711059583,
+            "sample_sd": 25.776110317508103
+          },
+          "G2_march_masked": {
+            "by_seed": [
+              1504.0,
+              1382.0,
+              1533.0,
+              1353.0,
+              1469.0
+            ],
+            "mean": 1448.2,
+            "sample_sd": 77.75409957037635
+          },
+          "G2_march_prior": {
+            "by_seed": [
+              1608.0,
+              1560.0,
+              1676.0,
+              1504.0,
+              1674.0
+            ],
+            "mean": 1604.4,
+            "sample_sd": 74.22129074598475
+          }
+        },
+        "longer_training_delta": {
+          "by_seed": [
+            129.0,
+            192.33333333333348,
+            125.0,
+            132.0,
+            78.0
+          ],
+          "mean": 131.2666666666667,
+          "sample_sd": 40.65532628765338
+        },
+        "additional_rater_delta": {
+          "by_seed": [
+            85.0,
+            106.33333333333348,
+            81.0,
+            91.0,
+            95.0
+          ],
+          "mean": 91.6666666666667,
+          "sample_sd": 9.80929264637483
+        },
+        "shared_default_delta": {
+          "by_seed": [
+            19.0,
+            71.66666666666652,
+            62.0,
+            60.0,
+            110.0
+          ],
+          "mean": 64.5333333333333,
+          "sample_sd": 32.474434389052696
+        },
+        "mean_reallocated_slots": 2455.9333333333334,
+        "mean_added_helpful": 282.26666666666665,
+        "mean_removed_helpful": 190.6,
+        "by_outcome": {
+          "dropped": {
+            "added_slots": 76.6,
+            "removed_slots": 33.4
+          },
+          "negative": {
+            "added_slots": 0.4,
+            "removed_slots": 0.0
+          },
+          "positive": {
+            "added_slots": 282.26666666666665,
+            "removed_slots": 190.6
+          },
+          "returned": {
+            "added_slots": 0.0,
+            "removed_slots": 0.8
+          },
+          "unresolved": {
+            "added_slots": 2096.6666666666665,
+            "removed_slots": 2231.133333333333
+          }
+        },
+        "capture_delta_by_group": {
+          "0\u20139 ratings": -9.8,
+          "10\u201319 ratings": 5.866666666666667,
+          "20\u201349 ratings": 51.2,
+          "50+ ratings": 44.4,
+          "at least one additional rater": 178.66666666666669,
+          "no additional rater": -87.0
+        }
+      }
+    }
+  },
+  "sparse_queue": {
+    "notes": 64661,
+    "positives": 402,
+    "budgets": {
+      "1": {
+        "slots": 647,
+        "captures": {
+          "G2_july": {
+            "by_seed": [
+              25.0,
+              24.0,
+              32.0,
+              21.0,
+              26.0
+            ],
+            "mean": 25.6,
+            "sample_sd": 4.03732584763727
+          },
+          "G2_march": {
+            "by_seed": [
+              20.0,
+              27.0,
+              24.0,
+              21.0,
+              26.0
+            ],
+            "mean": 23.6,
+            "sample_sd": 3.0495901363953815
+          },
+          "H2_march": {
+            "by_seed": [
+              44.94233289646134,
+              44.94233289646134,
+              44.94233289646134,
+              44.94233289646134,
+              44.94233289646134
+            ],
+            "mean": 44.94233289646134,
+            "sample_sd": 0.0
+          },
+          "G2_march_masked": {
+            "by_seed": [
+              19.0,
+              26.0,
+              24.0,
+              20.0,
+              21.0
+            ],
+            "mean": 22.0,
+            "sample_sd": 2.9154759474226504
+          },
+          "G2_march_prior": {
+            "by_seed": [
+              19.0,
+              25.0,
+              24.0,
+              23.0,
+              25.0
+            ],
+            "mean": 23.2,
+            "sample_sd": 2.4899799195977463
+          }
+        },
+        "longer_training_delta": {
+          "by_seed": [
+            -5.0,
+            3.0,
+            -8.0,
+            0.0,
+            0.0
+          ],
+          "mean": -2.0,
+          "sample_sd": 4.415880433163924
+        },
+        "additional_rater_delta": {
+          "by_seed": [
+            1.0,
+            1.0,
+            0.0,
+            1.0,
+            5.0
+          ],
+          "mean": 1.6,
+          "sample_sd": 1.949358868961793
+        },
+        "shared_default_delta": {
+          "by_seed": [
+            -1.0,
+            -2.0,
+            0.0,
+            2.0,
+            -1.0
+          ],
+          "mean": -0.4,
+          "sample_sd": 1.51657508881031
+        },
+        "mean_reallocated_slots": 264.8,
+        "mean_added_helpful": 9.2,
+        "mean_removed_helpful": 7.6,
+        "by_outcome": {
+          "dropped": {
+            "added_slots": 1.0,
+            "removed_slots": 0.8
+          },
+          "negative": {
+            "added_slots": 0.0,
+            "removed_slots": 0.0
+          },
+          "positive": {
+            "added_slots": 9.2,
+            "removed_slots": 7.6
+          },
+          "returned": {
+            "added_slots": 0.0,
+            "removed_slots": 0.0
+          },
+          "unresolved": {
+            "added_slots": 254.6,
+            "removed_slots": 256.4
+          }
+        },
+        "capture_delta_by_group": {
+          "0\u20139 ratings": 1.6,
+          "10\u201319 ratings": 0.0,
+          "20\u201349 ratings": 0.0,
+          "50+ ratings": 0.0,
+          "at least one additional rater": 7.8,
+          "no additional rater": -6.2
+        }
+      },
+      "5": {
+        "slots": 3233,
+        "captures": {
+          "G2_july": {
+            "by_seed": [
+              94.0,
+              77.0,
+              101.0,
+              84.0,
+              100.0
+            ],
+            "mean": 91.2,
+            "sample_sd": 10.425929215182693
+          },
+          "G2_march": {
+            "by_seed": [
+              97.0,
+              108.0,
+              113.0,
+              95.0,
+              111.0
+            ],
+            "mean": 104.8,
+            "sample_sd": 8.25832912882503
+          },
+          "H2_march": {
+            "by_seed": [
+              143.45628997867806,
+              143.46908602150538,
+              143.45628997867806,
+              144.58467741935485,
+              143.45628997867806
+            ],
+            "mean": 143.6845266753789,
+            "sample_sd": 0.5032300682552264
+          },
+          "G2_march_masked": {
+            "by_seed": [
+              90.0,
+              95.0,
+              106.0,
+              82.0,
+              97.0
+            ],
+            "mean": 94.0,
+            "sample_sd": 8.860022573334675
+          },
+          "G2_march_prior": {
+            "by_seed": [
+              100.0,
+              112.0,
+              117.0,
+              96.0,
+              115.0
+            ],
+            "mean": 108.0,
+            "sample_sd": 9.40744386111339
+          }
+        },
+        "longer_training_delta": {
+          "by_seed": [
+            3.0,
+            31.0,
+            12.0,
+            11.0,
+            11.0
+          ],
+          "mean": 13.6,
+          "sample_sd": 10.382677881933928
+        },
+        "additional_rater_delta": {
+          "by_seed": [
+            7.0,
+            13.0,
+            7.0,
+            13.0,
+            14.0
+          ],
+          "mean": 10.8,
+          "sample_sd": 3.492849839314596
+        },
+        "shared_default_delta": {
+          "by_seed": [
+            3.0,
+            4.0,
+            4.0,
+            1.0,
+            4.0
+          ],
+          "mean": 3.2,
+          "sample_sd": 1.3038404810405297
+        },
+        "mean_reallocated_slots": 1034.4,
+        "mean_added_helpful": 29.2,
+        "mean_removed_helpful": 18.4,
+        "by_outcome": {
+          "dropped": {
+            "added_slots": 3.4,
+            "removed_slots": 3.6
+          },
+          "negative": {
+            "added_slots": 0.2,
+            "removed_slots": 0.0
+          },
+          "positive": {
+            "added_slots": 29.2,
+            "removed_slots": 18.4
+          },
+          "returned": {
+            "added_slots": 0.0,
+            "removed_slots": 0.0
+          },
+          "unresolved": {
+            "added_slots": 1001.6,
+            "removed_slots": 1012.4
+          }
+        },
+        "capture_delta_by_group": {
+          "0\u20139 ratings": 10.8,
+          "10\u201319 ratings": 0.0,
+          "20\u201349 ratings": 0.0,
+          "50+ ratings": 0.0,
+          "at least one additional rater": 26.2,
+          "no additional rater": -15.4
+        }
+      },
+      "10": {
+        "slots": 6466,
+        "captures": {
+          "G2_july": {
+            "by_seed": [
+              150.0,
+              123.0,
+              164.0,
+              144.0,
+              161.0
+            ],
+            "mean": 148.4,
+            "sample_sd": 16.349311912126456
+          },
+          "G2_march": {
+            "by_seed": [
+              167.0,
+              159.0,
+              179.0,
+              147.0,
+              169.0
+            ],
+            "mean": 164.2,
+            "sample_sd": 11.966620241321273
+          },
+          "H2_march": {
+            "by_seed": [
+              212.4235807860262,
+              210.92576419213975,
+              212.4235807860262,
+              212.00649350649348,
+              212.4235807860262
+            ],
+            "mean": 212.04060001134238,
+            "sample_sd": 0.6488537930039546
+          },
+          "G2_march_masked": {
+            "by_seed": [
+              154.0,
+              146.0,
+              169.0,
+              135.0,
+              154.0
+            ],
+            "mean": 151.6,
+            "sample_sd": 12.461942063739503
+          },
+          "G2_march_prior": {
+            "by_seed": [
+              172.0,
+              168.0,
+              178.0,
+              153.0,
+              178.0
+            ],
+            "mean": 169.8,
+            "sample_sd": 10.305338422390601
+          }
+        },
+        "longer_training_delta": {
+          "by_seed": [
+            17.0,
+            36.0,
+            15.0,
+            3.0,
+            8.0
+          ],
+          "mean": 15.8,
+          "sample_sd": 12.59761882261882
+        },
+        "additional_rater_delta": {
+          "by_seed": [
+            13.0,
+            13.0,
+            10.0,
+            12.0,
+            15.0
+          ],
+          "mean": 12.6,
+          "sample_sd": 1.816590212458495
+        },
+        "shared_default_delta": {
+          "by_seed": [
+            5.0,
+            9.0,
+            -1.0,
+            6.0,
+            9.0
+          ],
+          "mean": 5.6,
+          "sample_sd": 4.09878030638384
+        },
+        "mean_reallocated_slots": 1684.8,
+        "mean_added_helpful": 31.0,
+        "mean_removed_helpful": 18.4,
+        "by_outcome": {
+          "dropped": {
+            "added_slots": 3.8,
+            "removed_slots": 2.0
+          },
+          "negative": {
+            "added_slots": 0.6,
+            "removed_slots": 0.0
+          },
+          "positive": {
+            "added_slots": 31.0,
+            "removed_slots": 18.4
+          },
+          "returned": {
+            "added_slots": 0.2,
+            "removed_slots": 0.0
+          },
+          "unresolved": {
+            "added_slots": 1649.2,
+            "removed_slots": 1664.4
+          }
+        },
+        "capture_delta_by_group": {
+          "0\u20139 ratings": 12.6,
+          "10\u201319 ratings": 0.0,
+          "20\u201349 ratings": 0.0,
+          "50+ ratings": 0.0,
+          "at least one additional rater": 28.0,
+          "no additional rater": -15.4
+        }
+      }
+    }
+  },
+  "full_queue_first_helpful_by_72h": {
+    "notes": 102407,
+    "positives": 3178,
+    "budgets": {
+      "1": {
+        "slots": 1024,
+        "captures": {
+          "G2_july": {
+            "by_seed": [
+              262.5,
+              217.16666666666669,
+              259.0,
+              201.0,
+              260.0
+            ],
+            "mean": 239.93333333333334,
+            "sample_sd": 28.764513245007677
+          },
+          "G2_march": {
+            "by_seed": [
+              288.0,
+              271.3953488372093,
+              293.0,
+              248.25,
+              287.0
+            ],
+            "mean": 277.52906976744185,
+            "sample_sd": 18.259073364785422
+          },
+          "H2_march": {
+            "by_seed": [
+              201.0,
+              197.89610389610388,
+              186.79166666666669,
+              220.0,
+              204.22222222222223
+            ],
+            "mean": 201.98199855699855,
+            "sample_sd": 12.0215641386067
+          },
+          "G2_march_masked": {
+            "by_seed": [
+              276.0,
+              227.42857142857144,
+              254.0,
+              223.0,
+              262.0
+            ],
+            "mean": 248.4857142857143,
+            "sample_sd": 22.710152364265703
+          },
+          "G2_march_prior": {
+            "by_seed": [
+              295.0,
+              279.74137931034477,
+              302.3333333333333,
+              259.25,
+              296.0
+            ],
+            "mean": 286.4649425287356,
+            "sample_sd": 17.33082335709719
+          }
+        },
+        "longer_training_delta": {
+          "by_seed": [
+            25.5,
+            54.22868217054264,
+            34.0,
+            47.25,
+            27.0
+          ],
+          "mean": 37.59573643410853,
+          "sample_sd": 12.662597283327699
+        },
+        "additional_rater_delta": {
+          "by_seed": [
+            12.0,
+            43.96677740863788,
+            39.0,
+            25.25,
+            25.0
+          ],
+          "mean": 29.043355481727577,
+          "sample_sd": 12.679289486311271
+        },
+        "shared_default_delta": {
+          "by_seed": [
+            7.0,
+            8.346030473135443,
+            9.333333333333314,
+            11.0,
+            9.0
+          ],
+          "mean": 8.935872761293751,
+          "sample_sd": 1.4592999811089313
+        },
+        "mean_reallocated_slots": 392.6033776301218,
+        "mean_added_helpful": 107.43056478405315,
+        "mean_removed_helpful": 78.38720930232559,
+        "by_outcome": {
+          "False": {
+            "added_slots": 285.1728128460687,
+            "removed_slots": 314.21616832779625
+          },
+          "True": {
+            "added_slots": 107.43056478405315,
+            "removed_slots": 78.38720930232559
+          }
+        },
+        "capture_delta_by_group": {
+          "0\u20139 ratings": -0.2,
+          "10\u201319 ratings": -1.4186046511627908,
+          "20\u201349 ratings": 9.649169435215947,
+          "50+ ratings": 21.01279069767442,
+          "at least one additional rater": 52.45265780730897,
+          "no additional rater": -23.409302325581397
+        }
+      },
+      "5": {
+        "slots": 5120,
+        "captures": {
+          "G2_july": {
+            "by_seed": [
+              973.0,
+              835.0,
+              966.0,
+              814.0,
+              1022.0
+            ],
+            "mean": 922.0,
+            "sample_sd": 91.88307787617914
+          },
+          "G2_march": {
+            "by_seed": [
+              1057.3333333333333,
+              985.0,
+              1058.0,
+              931.0,
+              1051.0
+            ],
+            "mean": 1016.4666666666667,
+            "sample_sd": 56.75023250074741
+          },
+          "H2_march": {
+            "by_seed": [
+              941.6578947368421,
+              891.6,
+              914.4323607427057,
+              977.6559139784946,
+              922.7347480106102
+            ],
+            "mean": 929.6161834937305,
+            "sample_sd": 32.31080063145729
+          },
+          "G2_march_masked": {
+            "by_seed": [
+              1014.5,
+              882.0,
+              988.0,
+              852.0,
+              958.0
+            ],
+            "mean": 938.9,
+            "sample_sd": 69.42657992440647
+          },
+          "G2_march_prior": {
+            "by_seed": [
+              1072.0,
+              1020.0,
+              1118.0,
+              969.0,
+              1119.0
+            ],
+            "mean": 1059.6,
+            "sample_sd": 64.94074221934947
+          }
+        },
+        "longer_training_delta": {
+          "by_seed": [
+            84.33333333333326,
+            150.0,
+            92.0,
+            117.0,
+            29.0
+          ],
+          "mean": 94.46666666666665,
+          "sample_sd": 44.683205893141654
+        },
+        "additional_rater_delta": {
+          "by_seed": [
+            42.83333333333326,
+            103.0,
+            70.0,
+            79.0,
+            93.0
+          ],
+          "mean": 77.56666666666665,
+          "sample_sd": 23.18811956345081
+        },
+        "shared_default_delta": {
+          "by_seed": [
+            14.666666666666742,
+            35.0,
+            60.0,
+            38.0,
+            68.0
+          ],
+          "mean": 43.13333333333335,
+          "sample_sd": 21.246699090028578
+        },
+        "mean_reallocated_slots": 1474.4857142857143,
+        "mean_added_helpful": 253.2666666666667,
+        "mean_removed_helpful": 175.7,
+        "by_outcome": {
+          "False": {
+            "added_slots": 1221.2190476190476,
+            "removed_slots": 1298.7857142857142
+          },
+          "True": {
+            "added_slots": 253.2666666666667,
+            "removed_slots": 175.7
+          }
+        },
+        "capture_delta_by_group": {
+          "0\u20139 ratings": -3.4,
+          "10\u201319 ratings": 6.5,
+          "20\u201349 ratings": 27.8,
+          "50+ ratings": 46.66666666666667,
+          "at least one additional rater": 137.06666666666666,
+          "no additional rater": -59.5
+        }
+      },
+      "10": {
+        "slots": 10241,
+        "captures": {
+          "G2_july": {
+            "by_seed": [
+              1503.0,
+              1322.0,
+              1489.0,
+              1327.0,
+              1548.0
+            ],
+            "mean": 1437.8,
+            "sample_sd": 105.71518339387205
+          },
+          "G2_march": {
+            "by_seed": [
+              1660.0,
+              1533.0,
+              1657.0,
+              1506.6666666666667,
+              1632.0
+            ],
+            "mean": 1597.7333333333333,
+            "sample_sd": 72.53864870229906
+          },
+          "H2_march": {
+            "by_seed": [
+              1657.0,
+              1571.0,
+              1637.7029702970299,
+              1687.303867403315,
+              1632.05740987984
+            ],
+            "mean": 1637.012849516037,
+            "sample_sd": 42.7533671612962
+          },
+          "G2_march_masked": {
+            "by_seed": [
+              1541.0,
+              1417.0,
+              1555.0,
+              1389.0,
+              1507.0
+            ],
+            "mean": 1481.8,
+            "sample_sd": 74.68065345188137
+          },
+          "G2_march_prior": {
+            "by_seed": [
+              1686.0,
+              1599.0,
+              1719.0,
+              1566.0,
+              1727.0
+            ],
+            "mean": 1659.4,
+            "sample_sd": 72.80315927210852
+          }
+        },
+        "longer_training_delta": {
+          "by_seed": [
+            157.0,
+            211.0,
+            168.0,
+            179.66666666666674,
+            84.0
+          ],
+          "mean": 159.93333333333334,
+          "sample_sd": 47.002009413310084
+        },
+        "additional_rater_delta": {
+          "by_seed": [
+            119.0,
+            116.0,
+            102.0,
+            117.66666666666674,
+            125.0
+          ],
+          "mean": 115.93333333333335,
+          "sample_sd": 8.496404468296513
+        },
+        "shared_default_delta": {
+          "by_seed": [
+            26.0,
+            66.0,
+            62.0,
+            59.33333333333326,
+            95.0
+          ],
+          "mean": 61.66666666666665,
+          "sample_sd": 24.533423912876266
+        },
+        "mean_reallocated_slots": 2390.333333333333,
+        "mean_added_helpful": 297.46666666666664,
+        "mean_removed_helpful": 181.53333333333336,
+        "by_outcome": {
+          "False": {
+            "added_slots": 2092.8666666666663,
+            "removed_slots": 2208.8
+          },
+          "True": {
+            "added_slots": 297.46666666666664,
+            "removed_slots": 181.53333333333336
+          }
+        },
+        "capture_delta_by_group": {
+          "0\u20139 ratings": -8.8,
+          "10\u201319 ratings": 16.6,
+          "20\u201349 ratings": 50.733333333333334,
+          "50+ ratings": 57.4,
+          "at least one additional rater": 189.33333333333331,
+          "no additional rater": -73.4
+        }
+      }
+    }
+  },
+  "affected_cohorts": {
+    "0\u20139 ratings": {
+      "notes": 64661,
+      "affected_notes": 18641,
+      "affected_positives": 187,
+      "unaffected_positives": 215,
+      "affected_fraction_of_ratings": 0.10299640775237152,
+      "fraction_of_positive_scores_raised": 0.9176470588235294,
+      "fraction_of_other_scores_raised": 0.6473826812615151
+    },
+    "10\u201319 ratings": {
+      "notes": 18389,
+      "affected_notes": 13368,
+      "affected_positives": 684,
+      "unaffected_positives": 244,
+      "affected_fraction_of_ratings": 0.10111037546963618,
+      "fraction_of_positive_scores_raised": 0.8821637426900585,
+      "fraction_of_other_scores_raised": 0.6760327972248502
+    },
+    "20\u201349 ratings": {
+      "notes": 13663,
+      "affected_notes": 12535,
+      "affected_positives": 1218,
+      "unaffected_positives": 132,
+      "affected_fraction_of_ratings": 0.10244386067750737,
+      "fraction_of_positive_scores_raised": 0.8845648604269294,
+      "fraction_of_other_scores_raised": 0.7121852080940179
+    },
+    "50+ ratings": {
+      "notes": 8484,
+      "affected_notes": 8395,
+      "affected_positives": 507,
+      "unaffected_positives": 13,
+      "affected_fraction_of_ratings": 0.11560382171619085,
+      "fraction_of_positive_scores_raised": 0.9167652859960552,
+      "fraction_of_other_scores_raised": 0.7599645030425963
+    }
+  }
+}

@@ -1,0 +1,1018 @@
+{
+  "snapshot": "2026-12-05",
+  "month": "october",
+  "cutoff_hours": 12,
+  "optimizer_steps": {
+    "G2": 480,
+    "H2": 7600
+  },
+  "training_end_exclusive": "2026-10-01",
+  "source_graphs": {
+    "2026-01-01": "e7243d1b824878db0b38a24b4c420b9ed9f68b8a9cf9357947f7b45be1c9ddce",
+    "2026-04-01": "87421fd1c912336b393c154520a72e65ed4b110788a6c571bb0174dc8c8015e9",
+    "2026-07-01": "2d6bdc0f8c560d1d48a0ca50581a8f05ce66b518985c03ef82d56bd078bd3836"
+  },
+  "checkpoint_run_signature": "62cf22617356d81865401e9455e6155c13c08522828b5c67d91690c650fd4ccc",
+  "holdout_ratings_sha256": "f9e835e07a788f3687d371bb540584a2f0336d0862f40bc4c433340d5bae092b",
+  "input_scale": "original count and mean",
+  "window_results": {
+    "july_september": {
+      "training_notes": 11450,
+      "n_raters_with_training_labels": 169542,
+      "n_rare_rater_donors": 35812,
+      "loss_by_seed": {
+        "G2": [
+          0.005328333005309105,
+          0.005011180881410837,
+          0.006129588931798935,
+          0.006315581034868956,
+          0.006259588524699211
+        ],
+        "H2": [
+          0.06387679278850555,
+          0.0622602179646492,
+          0.06230008229613304,
+          0.06285282224416733,
+          0.06227400526404381
+        ]
+      },
+      "trained_rater_rating_fraction": 0.6604071658532106,
+      "unseen_rater_rating_fraction": 0.060323223825242606,
+      "snapshot_helpful": {
+        "notes": 122749,
+        "positives": 3737,
+        "slots": 1227,
+        "methods": {
+          "G2": {
+            "captures": [
+              316.0,
+              310.0,
+              340.0,
+              291.0,
+              291.0
+            ],
+            "mean_captures": 309.6,
+            "min_captures": 291.0,
+            "sample_sd": 20.354360712142253,
+            "mean_recall": 0.08284720363928286
+          },
+          "H2": {
+            "captures": [
+              237.0909090909091,
+              247.33333333333334,
+              245.23913043478262,
+              246.23076923076923,
+              209.59375
+            ],
+            "mean_captures": 237.09757841795886,
+            "min_captures": 209.59375,
+            "sample_sd": 15.89757327768855,
+            "mean_recall": 0.06344596693014687
+          },
+          "G2_rare_prior": {
+            "captures": [
+              280.0,
+              324.8203883495146,
+              328.0,
+              312.92,
+              247.0
+            ],
+            "mean_captures": 298.5480776699029,
+            "min_captures": 247.0,
+            "sample_sd": 34.516074825932726,
+            "mean_recall": 0.07988977192130128
+          },
+          "newest": {
+            "captures": [
+              50.0
+            ],
+            "mean_captures": 50.0,
+            "min_captures": 50.0,
+            "sample_sd": null,
+            "mean_recall": 0.01337971635001338
+          }
+        },
+        "G2_minus_H2": {
+          "by_seed": [
+            78.9090909090909,
+            62.66666666666666,
+            94.76086956521738,
+            44.769230769230774,
+            81.40625
+          ],
+          "mean": 72.50242158204114,
+          "sample_sd": 19.24599975577676,
+          "G2_wins": 5
+        }
+      },
+      "first_helpful_by_hour_72": {
+        "notes": 122749,
+        "positives": 3762,
+        "slots": 1227,
+        "methods": {
+          "G2": {
+            "captures": [
+              341.0,
+              310.0,
+              348.0,
+              288.0,
+              324.0
+            ],
+            "mean_captures": 322.2,
+            "min_captures": 288.0,
+            "sample_sd": 24.190907382733702,
+            "mean_recall": 0.08564593301435407
+          },
+          "H2": {
+            "captures": [
+              238.0909090909091,
+              238.44444444444446,
+              221.1413043478261,
+              219.69230769230768,
+              204.59375
+            ],
+            "mean_captures": 224.39254311509745,
+            "min_captures": 204.59375,
+            "sample_sd": 14.228107189142063,
+            "mean_recall": 0.059647140647288
+          },
+          "G2_rare_prior": {
+            "captures": [
+              286.0,
+              320.6067961165048,
+              332.25,
+              305.44,
+              259.0
+            ],
+            "mean_captures": 300.65935922330095,
+            "min_captures": 259.0,
+            "sample_sd": 29.02207079646643,
+            "mean_recall": 0.07992008485467862
+          },
+          "newest": {
+            "captures": [
+              45.0
+            ],
+            "mean_captures": 45.0,
+            "min_captures": 45.0,
+            "sample_sd": null,
+            "mean_recall": 0.011961722488038277
+          }
+        },
+        "G2_minus_H2": {
+          "by_seed": [
+            102.9090909090909,
+            71.55555555555554,
+            126.8586956521739,
+            68.30769230769232,
+            119.40625
+          ],
+          "mean": 97.80745688490254,
+          "sample_sd": 26.906818100507284,
+          "G2_wins": 5
+        }
+      },
+      "any_unseen_rater": {
+        "notes": 53098,
+        "positives": 2751,
+        "slots": 531,
+        "methods": {
+          "G2": {
+            "captures": [
+              148.5,
+              152.0,
+              169.0,
+              146.0,
+              127.0
+            ],
+            "mean_captures": 148.5,
+            "min_captures": 127.0,
+            "sample_sd": 15.008331019803634,
+            "mean_recall": 0.0539803707742639
+          },
+          "H2": {
+            "captures": [
+              126.0,
+              122.0,
+              119.5,
+              117.33333333333333,
+              92.41104294478528
+            ],
+            "mean_captures": 115.44887525562372,
+            "min_captures": 92.41104294478528,
+            "sample_sd": 13.275428244610634,
+            "mean_recall": 0.04196614876613003
+          },
+          "G2_rare_prior": {
+            "captures": [
+              119.4406779661017,
+              148.06730769230768,
+              142.0,
+              139.73239436619718,
+              101.16326530612245
+            ],
+            "mean_captures": 130.0807290661458,
+            "min_captures": 101.16326530612245,
+            "sample_sd": 19.417589133680796,
+            "mean_recall": 0.04728488879176511
+          },
+          "newest": {
+            "captures": [
+              33.0
+            ],
+            "mean_captures": 33.0,
+            "min_captures": 33.0,
+            "sample_sd": null,
+            "mean_recall": 0.011995637949836423
+          }
+        },
+        "G2_minus_H2": {
+          "by_seed": [
+            22.5,
+            30.0,
+            49.5,
+            28.66666666666667,
+            34.58895705521472
+          ],
+          "mean": 33.05112474437628,
+          "sample_sd": 10.158610800740137,
+          "G2_wins": 5
+        }
+      },
+      "only_unseen_raters": {
+        "notes": 1392,
+        "positives": 2,
+        "slots": 14,
+        "methods": {
+          "G2": {
+            "captures": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "mean_captures": 0.0,
+            "min_captures": 0.0,
+            "sample_sd": 0.0,
+            "mean_recall": 0.0
+          },
+          "H2": {
+            "captures": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "mean_captures": 0.0,
+            "min_captures": 0.0,
+            "sample_sd": 0.0,
+            "mean_recall": 0.0
+          },
+          "G2_rare_prior": {
+            "captures": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "mean_captures": 0.0,
+            "min_captures": 0.0,
+            "sample_sd": 0.0,
+            "mean_recall": 0.0
+          },
+          "newest": {
+            "captures": [
+              0.0
+            ],
+            "mean_captures": 0.0,
+            "min_captures": 0.0,
+            "sample_sd": null,
+            "mean_recall": 0.0
+          }
+        },
+        "G2_minus_H2": {
+          "by_seed": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mean": 0.0,
+          "sample_sd": 0.0,
+          "G2_wins": 0
+        }
+      },
+      "no_trained_rater_but_rated": {
+        "notes": 7004,
+        "positives": 13,
+        "slots": 70,
+        "methods": {
+          "G2": {
+            "captures": [
+              0.0,
+              0.09283819628647215,
+              0.8536585365853658,
+              0.09283819628647215,
+              0.0
+            ],
+            "mean_captures": 0.20786698583166202,
+            "min_captures": 0.0,
+            "sample_sd": 0.3639805418806126,
+            "mean_recall": 0.01598976814089708
+          },
+          "H2": {
+            "captures": [
+              1.1829268292682926,
+              1.048780487804878,
+              1.1829268292682926,
+              1.146341463414634,
+              1.146341463414634
+            ],
+            "mean_captures": 1.1414634146341462,
+            "min_captures": 1.048780487804878,
+            "sample_sd": 0.054945757688140494,
+            "mean_recall": 0.08780487804878048
+          },
+          "G2_rare_prior": {
+            "captures": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "mean_captures": 0.0,
+            "min_captures": 0.0,
+            "sample_sd": 0.0,
+            "mean_recall": 0.0
+          },
+          "newest": {
+            "captures": [
+              0.0
+            ],
+            "mean_captures": 0.0,
+            "min_captures": 0.0,
+            "sample_sd": null,
+            "mean_recall": 0.0
+          }
+        },
+        "G2_minus_H2": {
+          "by_seed": [
+            -1.1829268292682926,
+            -0.9559422915184059,
+            -0.3292682926829268,
+            -1.053503267128162,
+            -1.146341463414634
+          ],
+          "mean": -0.9335964288024842,
+          "sample_sd": 0.3491115802691464,
+          "G2_wins": 0
+        }
+      }
+    },
+    "march_september": {
+      "training_notes": 26032,
+      "n_raters_with_training_labels": 294830,
+      "n_rare_rater_donors": 40914,
+      "loss_by_seed": {
+        "G2": [
+          0.0048203798942267895,
+          0.00453774631023407,
+          0.006464195437729359,
+          0.008717016316950321,
+          0.008015991188585758
+        ],
+        "H2": [
+          0.062408603727817535,
+          0.06240308657288551,
+          0.06243505701422691,
+          0.06291905790567398,
+          0.062249619513750076
+        ]
+      },
+      "trained_rater_rating_fraction": 0.7772354736878729,
+      "unseen_rater_rating_fraction": 0.03568758645354962,
+      "snapshot_helpful": {
+        "notes": 122749,
+        "positives": 3737,
+        "slots": 1227,
+        "methods": {
+          "G2": {
+            "captures": [
+              307.2105263157895,
+              319.6,
+              342.0,
+              287.0,
+              313.0
+            ],
+            "mean_captures": 313.7621052631579,
+            "min_captures": 287.0,
+            "sample_sd": 19.944761112755284,
+            "mean_recall": 0.08396095939608185
+          },
+          "H2": {
+            "captures": [
+              246.0,
+              243.95833333333334,
+              242.48387096774192,
+              238.0,
+              240.27272727272728
+            ],
+            "mean_captures": 242.14298631476052,
+            "min_captures": 238.0,
+            "sample_sd": 3.1205146290798,
+            "mean_recall": 0.06479608946073334
+          },
+          "G2_rare_prior": {
+            "captures": [
+              254.87659574468086,
+              299.35843373493975,
+              307.44444444444446,
+              289.72058823529414,
+              297.75
+            ],
+            "mean_captures": 289.83001243187186,
+            "min_captures": 254.87659574468086,
+            "sample_sd": 20.5276553854599,
+            "mean_recall": 0.07755686712118594
+          },
+          "newest": {
+            "captures": [
+              50.0
+            ],
+            "mean_captures": 50.0,
+            "min_captures": 50.0,
+            "sample_sd": null,
+            "mean_recall": 0.01337971635001338
+          }
+        },
+        "G2_minus_H2": {
+          "by_seed": [
+            61.21052631578948,
+            75.64166666666668,
+            99.51612903225808,
+            49.0,
+            72.72727272727272
+          ],
+          "mean": 71.61911894839739,
+          "sample_sd": 18.812332452115978,
+          "G2_wins": 5
+        }
+      },
+      "first_helpful_by_hour_72": {
+        "notes": 122749,
+        "positives": 3762,
+        "slots": 1227,
+        "methods": {
+          "G2": {
+            "captures": [
+              338.3157894736842,
+              335.41333333333336,
+              357.0,
+              303.0,
+              330.0
+            ],
+            "mean_captures": 332.74582456140354,
+            "min_captures": 303.0,
+            "sample_sd": 19.485627842966604,
+            "mean_recall": 0.088449182499044
+          },
+          "H2": {
+            "captures": [
+              222.0,
+              225.95833333333334,
+              235.03225806451613,
+              218.0,
+              221.27272727272728
+            ],
+            "mean_captures": 224.45266373411536,
+            "min_captures": 218.0,
+            "sample_sd": 6.556662292937904,
+            "mean_recall": 0.05966312167307692
+          },
+          "G2_rare_prior": {
+            "captures": [
+              274.45106382978724,
+              310.4457831325301,
+              317.44444444444446,
+              289.20588235294116,
+              306.5
+            ],
+            "mean_captures": 299.60943475194057,
+            "min_captures": 274.45106382978724,
+            "sample_sd": 17.494080687266433,
+            "mean_recall": 0.07964099807334943
+          },
+          "newest": {
+            "captures": [
+              45.0
+            ],
+            "mean_captures": 45.0,
+            "min_captures": 45.0,
+            "sample_sd": null,
+            "mean_recall": 0.011961722488038277
+          }
+        },
+        "G2_minus_H2": {
+          "by_seed": [
+            116.31578947368422,
+            109.45500000000001,
+            121.96774193548387,
+            85.0,
+            108.72727272727272
+          ],
+          "mean": 108.29316082728818,
+          "sample_sd": 14.10200698139688,
+          "G2_wins": 5
+        }
+      },
+      "any_unseen_rater": {
+        "notes": 41165,
+        "positives": 2337,
+        "slots": 412,
+        "methods": {
+          "G2": {
+            "captures": [
+              97.25925925925925,
+              115.87719298245614,
+              113.0,
+              101.0,
+              105.0
+            ],
+            "mean_captures": 106.42729044834307,
+            "min_captures": 97.25925925925925,
+            "sample_sd": 7.8747476828356175,
+            "mean_recall": 0.04554013284054047
+          },
+          "H2": {
+            "captures": [
+              91.6470588235294,
+              100.70588235294117,
+              93.07692307692308,
+              106.52631578947368,
+              88.8695652173913
+            ],
+            "mean_captures": 96.16514905205173,
+            "min_captures": 88.8695652173913,
+            "sample_sd": 7.265463810823647,
+            "mean_recall": 0.04114897263673587
+          },
+          "G2_rare_prior": {
+            "captures": [
+              81.8543046357616,
+              99.44083769633508,
+              100.8,
+              100.50230414746544,
+              92.0
+            ],
+            "mean_captures": 94.91948929591243,
+            "min_captures": 81.8543046357616,
+            "sample_sd": 8.145754831788176,
+            "mean_recall": 0.040615956053022005
+          },
+          "newest": {
+            "captures": [
+              25.0
+            ],
+            "mean_captures": 25.0,
+            "min_captures": 25.0,
+            "sample_sd": null,
+            "mean_recall": 0.01069747539580659
+          }
+        },
+        "G2_minus_H2": {
+          "by_seed": [
+            5.6122004357298465,
+            15.171310629514963,
+            19.92307692307692,
+            -5.526315789473685,
+            16.130434782608702
+          ],
+          "mean": 10.26214139629135,
+          "sample_sd": 10.280659224053633,
+          "G2_wins": 4
+        }
+      },
+      "only_unseen_raters": {
+        "notes": 881,
+        "positives": 2,
+        "slots": 9,
+        "methods": {
+          "G2": {
+            "captures": [
+              0.0,
+              0.0,
+              0.0,
+              0.029950083194675542,
+              0.0
+            ],
+            "mean_captures": 0.005990016638935109,
+            "min_captures": 0.0,
+            "sample_sd": 0.013394084391013715,
+            "mean_recall": 0.0029950083194675544
+          },
+          "H2": {
+            "captures": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "mean_captures": 0.0,
+            "min_captures": 0.0,
+            "sample_sd": 0.0,
+            "mean_recall": 0.0
+          },
+          "G2_rare_prior": {
+            "captures": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "mean_captures": 0.0,
+            "min_captures": 0.0,
+            "sample_sd": 0.0,
+            "mean_recall": 0.0
+          },
+          "newest": {
+            "captures": [
+              0.0
+            ],
+            "mean_captures": 0.0,
+            "min_captures": 0.0,
+            "sample_sd": null,
+            "mean_recall": 0.0
+          }
+        },
+        "G2_minus_H2": {
+          "by_seed": [
+            0.0,
+            0.0,
+            0.0,
+            0.029950083194675542,
+            0.0
+          ],
+          "mean": 0.005990016638935109,
+          "sample_sd": 0.013394084391013715,
+          "G2_wins": 1
+        }
+      },
+      "no_trained_rater_but_rated": {
+        "notes": 4408,
+        "positives": 7,
+        "slots": 44,
+        "methods": {
+          "G2": {
+            "captures": [
+              0.0,
+              0.0,
+              1.0,
+              0.0728476821192053,
+              0.0
+            ],
+            "mean_captures": 0.21456953642384105,
+            "min_captures": 0.0,
+            "sample_sd": 0.44020062329136656,
+            "mean_recall": 0.030652790917691578
+          },
+          "H2": {
+            "captures": [
+              0.6896551724137931,
+              0.5862068965517241,
+              0.6896551724137931,
+              0.6896551724137931,
+              0.6896551724137931
+            ],
+            "mean_captures": 0.6689655172413793,
+            "min_captures": 0.5862068965517241,
+            "sample_sd": 0.04626347539654742,
+            "mean_recall": 0.09556650246305419
+          },
+          "G2_rare_prior": {
+            "captures": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "mean_captures": 0.0,
+            "min_captures": 0.0,
+            "sample_sd": 0.0,
+            "mean_recall": 0.0
+          },
+          "newest": {
+            "captures": [
+              0.0
+            ],
+            "mean_captures": 0.0,
+            "min_captures": 0.0,
+            "sample_sd": null,
+            "mean_recall": 0.0
+          }
+        },
+        "G2_minus_H2": {
+          "by_seed": [
+            -0.6896551724137931,
+            -0.5862068965517241,
+            0.31034482758620685,
+            -0.6168074902945878,
+            -0.6896551724137931
+          ],
+          "mean": -0.4543959808175383,
+          "sample_sd": 0.42990519141328093,
+          "G2_wins": 1
+        }
+      }
+    }
+  },
+  "same_note_group_comparisons": {
+    "gained_first_trained_rater": {
+      "july_september": {
+        "notes": 2596,
+        "positives": 6,
+        "slots": 26,
+        "methods": {
+          "G2": {
+            "captures": [
+              0.0,
+              0.07692307692307693,
+              0.0,
+              0.07692307692307693,
+              0.0
+            ],
+            "mean_captures": 0.03076923076923077,
+            "min_captures": 0.0,
+            "sample_sd": 0.04213250442347432,
+            "mean_recall": 0.005128205128205128
+          },
+          "H2": {
+            "captures": [
+              0.6470588235294118,
+              1.0,
+              0.6470588235294118,
+              0.6470588235294118,
+              0.5882352941176471
+            ],
+            "mean_captures": 0.7058823529411765,
+            "min_captures": 0.5882352941176471,
+            "sample_sd": 0.16637806616154058,
+            "mean_recall": 0.11764705882352942
+          },
+          "G2_rare_prior": {
+            "captures": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "mean_captures": 0.0,
+            "min_captures": 0.0,
+            "sample_sd": 0.0,
+            "mean_recall": 0.0
+          },
+          "newest": {
+            "captures": [
+              0.0
+            ],
+            "mean_captures": 0.0,
+            "min_captures": 0.0,
+            "sample_sd": null,
+            "mean_recall": 0.0
+          }
+        },
+        "G2_minus_H2": {
+          "by_seed": [
+            -0.6470588235294118,
+            -0.9230769230769231,
+            -0.6470588235294118,
+            -0.5701357466063348,
+            -0.5882352941176471
+          ],
+          "mean": -0.6751131221719457,
+          "sample_sd": 0.1428531941294697,
+          "G2_wins": 0
+        }
+      },
+      "march_september": {
+        "notes": 2596,
+        "positives": 6,
+        "slots": 26,
+        "methods": {
+          "G2": {
+            "captures": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "mean_captures": 0.0,
+            "min_captures": 0.0,
+            "sample_sd": 0.0,
+            "mean_recall": 0.0
+          },
+          "H2": {
+            "captures": [
+              0.5294117647058824,
+              0.47058823529411764,
+              0.5294117647058824,
+              0.6470588235294118,
+              0.5294117647058824
+            ],
+            "mean_captures": 0.5411764705882353,
+            "min_captures": 0.47058823529411764,
+            "sample_sd": 0.06443794794178426,
+            "mean_recall": 0.09019607843137255
+          },
+          "G2_rare_prior": {
+            "captures": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "mean_captures": 0.0,
+            "min_captures": 0.0,
+            "sample_sd": 0.0,
+            "mean_recall": 0.0
+          },
+          "newest": {
+            "captures": [
+              0.0
+            ],
+            "mean_captures": 0.0,
+            "min_captures": 0.0,
+            "sample_sd": null,
+            "mean_recall": 0.0
+          }
+        },
+        "G2_minus_H2": {
+          "by_seed": [
+            -0.5294117647058824,
+            -0.47058823529411764,
+            -0.5294117647058824,
+            -0.6470588235294118,
+            -0.5294117647058824
+          ],
+          "mean": -0.5411764705882353,
+          "sample_sd": 0.06443794794178427,
+          "G2_wins": 0
+        }
+      }
+    },
+    "any_new_rare_trained_rater": {
+      "july_september": {
+        "notes": 6336,
+        "positives": 352,
+        "slots": 63,
+        "methods": {
+          "G2": {
+            "captures": [
+              19.0,
+              25.0,
+              24.0,
+              24.0,
+              11.0
+            ],
+            "mean_captures": 20.6,
+            "min_captures": 11.0,
+            "sample_sd": 5.856620185738529,
+            "mean_recall": 0.058522727272727275
+          },
+          "H2": {
+            "captures": [
+              20.0,
+              17.0,
+              16.0,
+              15.0,
+              15.5
+            ],
+            "mean_captures": 16.7,
+            "min_captures": 15.0,
+            "sample_sd": 1.9874606914351791,
+            "mean_recall": 0.047443181818181815
+          },
+          "G2_rare_prior": {
+            "captures": [
+              15.463636363636363,
+              18.73846153846154,
+              20.4,
+              19.413793103448278,
+              8.615384615384615
+            ],
+            "mean_captures": 16.526255124186157,
+            "min_captures": 8.615384615384615,
+            "sample_sd": 4.794493273570072,
+            "mean_recall": 0.0469495884209834
+          },
+          "newest": {
+            "captures": [
+              3.0
+            ],
+            "mean_captures": 3.0,
+            "min_captures": 3.0,
+            "sample_sd": null,
+            "mean_recall": 0.008522727272727272
+          }
+        },
+        "G2_minus_H2": {
+          "by_seed": [
+            -1.0,
+            8.0,
+            8.0,
+            9.0,
+            -4.5
+          ],
+          "mean": 3.9,
+          "sample_sd": 6.208864630510155,
+          "G2_wins": 3
+        }
+      },
+      "march_september": {
+        "notes": 6336,
+        "positives": 352,
+        "slots": 63,
+        "methods": {
+          "G2": {
+            "captures": [
+              18.210526315789473,
+              20.275862068965516,
+              20.0,
+              19.25,
+              19.0
+            ],
+            "mean_captures": 19.347277676951,
+            "min_captures": 18.210526315789473,
+            "sample_sd": 0.8231925340622787,
+            "mean_recall": 0.05496385703679261
+          },
+          "H2": {
+            "captures": [
+              16.0,
+              16.0,
+              15.5,
+              13.0,
+              15.0
+            ],
+            "mean_captures": 15.1,
+            "min_captures": 13.0,
+            "sample_sd": 1.2449899597988732,
+            "mean_recall": 0.042897727272727275
+          },
+          "G2_rare_prior": {
+            "captures": [
+              12.422535211267606,
+              13.816901408450704,
+              17.535714285714285,
+              17.1,
+              17.272727272727273
+            ],
+            "mean_captures": 15.629575635631975,
+            "min_captures": 12.422535211267606,
+            "sample_sd": 2.3487419933098277,
+            "mean_recall": 0.04440220351031811
+          },
+          "newest": {
+            "captures": [
+              3.0
+            ],
+            "mean_captures": 3.0,
+            "min_captures": 3.0,
+            "sample_sd": null,
+            "mean_recall": 0.008522727272727272
+          }
+        },
+        "G2_minus_H2": {
+          "by_seed": [
+            2.2105263157894726,
+            4.275862068965516,
+            4.5,
+            6.25,
+            4.0
+          ],
+          "mean": 4.247277676950998,
+          "sample_sd": 1.439191153042615,
+          "G2_wins": 5
+        }
+      }
+    }
+  },
+  "extended_window_G2_gain_by_seed": [
+    -8.78947368421052,
+    9.600000000000023,
+    2.0,
+    -4.0,
+    22.0
+  ],
+  "extended_window_G2_mean_gain": 4.1621052631579
+}

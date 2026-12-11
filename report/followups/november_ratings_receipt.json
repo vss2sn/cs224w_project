@@ -1,0 +1,20 @@
+{
+  "status_snapshot": "2026-12-05",
+  "source_shard": {
+    "shard": 8,
+    "url": "https://ton.twimg.com/birdwatch-public-data/2026/12/05/noteRatings/ratings-00008.zip",
+    "byte_size": 1009340033,
+    "sha256": "053d53d5a4352ed7f5db54a45d9c651816c1a1bda32ae0ffb9a0de4a3a3dc103",
+    "kept_rows": 15218244
+  },
+  "cutoff_hours": 12,
+  "raw_rows_scanned": 19931994,
+  "malformed_rows_skipped": 0,
+  "first_note_id": "2078683547133481212",
+  "last_note_id": "2128338776195760589",
+  "ordered_note_ids": true,
+  "october_queue_ratings_matched_exactly": 3190297,
+  "november_queue_notes": 105197,
+  "november_queue_early_ratings": 2126278,
+  "output_sha256": "1dd9418e9aedcdec0b7fa1aaa9ff0583734fb9e3ea3d427851760768b42ab50b"
+}

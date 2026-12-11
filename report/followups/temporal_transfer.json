@@ -1,0 +1,498 @@
+{
+  "status_snapshot": "2026-12-05",
+  "early_rating_cutoff_hours": 12,
+  "checkpoint_fingerprints": {
+    "G_mlp1": "fce389ce2f738588c3d159f834f9459c6fb4f00256e20d246a6860b357dd44f8",
+    "G_mlp2": "d35962e37da63b2f5676066266fe77eeeb1de8ec474c55f3bfe1f73421387019",
+    "H_mlp2": "49b328e66eb71a94385c6d09be0b150d38bcc766a372219b12c316f99a844d60"
+  },
+  "source_windows": {
+    "september": {
+      "graph_signature": "2d6bdc0f8c560d1d48a0ca50581a8f05ce66b518985c03ef82d56bd078bd3836",
+      "score_source_fingerprints": {
+        "newest": "af594649aebd1042a3a4c9b408161f32073d54743ac5f5b55b1583c68121ff2a",
+        "G_mlp1": "18fefcdeb8ad5bbe9f75c07f091adb111f30650fdb76e1da9c4efa0e4d52c698",
+        "G_mlp2": "ef707d4af011d1f7a1ea70220751adb05fc1c4f359043acb21f19eede332aed6",
+        "H_mlp2": "138d442d2d7fe5f05492fb9ac1a1086a81141d08084601491374a182966c1fcb"
+      },
+      "headline_reference_sha256": "ee997d25ce141b704d126fccd17e999a6e079aa6925cf266843f86471986c0a0"
+    },
+    "october": {
+      "graph_signature": "87eedcd905461f6329416a943840611ec6d0061b04dc351830c072ef0eb0fbb0",
+      "score_source_fingerprints": {
+        "newest": "27034416e7f16774528ef14b5821df88564e32835e51925f347bef4b64d930db",
+        "G_mlp1": "f375c7d67bcf2e0e231343f57c1950d0587644425c3381ea0fb1417660fa6637",
+        "G_mlp2": "2128f0300e82e8f0eb829247e179f995a26568528e2334d616f1dd386737707d",
+        "H_mlp2": "b5764f1170e10087aea0e59106d5fff29137e91a4483a86236567aa7596c397d"
+      },
+      "headline_reference_sha256": "d10dae71daca68ce48680f0bcc69e1d8fab0fe98fa053c1fb41b6f0ef80eb006"
+    }
+  },
+  "cohorts": {
+    "september": {
+      "start_utc": "2026-09-01",
+      "end_utc_exclusive": "2026-10-01",
+      "n_pool": 102229,
+      "n_positive": 3305,
+      "budgets": {
+        "0.01": {
+          "slots": 1022,
+          "methods": {
+            "newest": {
+              "expected_captures_by_seed": {
+                "deterministic": 33.0
+              },
+              "mean_expected_captures": 33.0,
+              "mean_recall": 0.009984871406959153,
+              "recall_sample_std": null
+            },
+            "G_mlp1": {
+              "expected_captures_by_seed": {
+                "0": 239.0,
+                "1": 198.0,
+                "2": 80.82608695652173,
+                "3": 142.0,
+                "4": 201.0
+              },
+              "mean_expected_captures": 172.16521739130434,
+              "mean_recall": 0.05209235019404065,
+              "recall_sample_std": 0.018663157463243697
+            },
+            "G_mlp2": {
+              "expected_captures_by_seed": {
+                "0": 200.0,
+                "1": 240.0,
+                "2": 235.0,
+                "3": 234.0,
+                "4": 244.0
+              },
+              "mean_expected_captures": 230.6,
+              "mean_recall": 0.0697730711043873,
+              "recall_sample_std": 0.005317006387047213
+            },
+            "H_mlp2": {
+              "expected_captures_by_seed": {
+                "0": 238.02777777777777,
+                "1": 174.38144329896906,
+                "2": 175.39285714285714,
+                "3": 241.66666666666666,
+                "4": 199.84
+              },
+              "mean_expected_captures": 205.86174897725414,
+              "mean_recall": 0.06228797245907841,
+              "recall_sample_std": 0.009888442376077783
+            }
+          }
+        },
+        "0.05": {
+          "slots": 5111,
+          "methods": {
+            "newest": {
+              "expected_captures_by_seed": {
+                "deterministic": 170.0
+              },
+              "mean_expected_captures": 170.0,
+              "mean_recall": 0.05143721633888049,
+              "recall_sample_std": null
+            },
+            "G_mlp1": {
+              "expected_captures_by_seed": {
+                "0": 936.0,
+                "1": 842.0,
+                "2": 690.0,
+                "3": 825.0,
+                "4": 863.0
+              },
+              "mean_expected_captures": 831.2,
+              "mean_recall": 0.25149773071104387,
+              "recall_sample_std": 0.027099529088669024
+            },
+            "G_mlp2": {
+              "expected_captures_by_seed": {
+                "0": 794.0,
+                "1": 886.0,
+                "2": 935.0,
+                "3": 933.0,
+                "4": 984.0
+              },
+              "mean_expected_captures": 906.4,
+              "mean_recall": 0.27425113464447803,
+              "recall_sample_std": 0.021712140143781408
+            },
+            "H_mlp2": {
+              "expected_captures_by_seed": {
+                "0": 1037.8461538461538,
+                "1": 856.0776545166402,
+                "2": 906.0,
+                "3": 1057.5176470588235,
+                "4": 998.0
+              },
+              "mean_expected_captures": 971.0882910843235,
+              "mean_recall": 0.29382399125092995,
+              "recall_sample_std": 0.02625358780464639
+            }
+          }
+        },
+        "0.10": {
+          "slots": 10223,
+          "methods": {
+            "newest": {
+              "expected_captures_by_seed": {
+                "deterministic": 311.0
+              },
+              "mean_expected_captures": 311.0,
+              "mean_recall": 0.0940998487140696,
+              "recall_sample_std": null
+            },
+            "G_mlp1": {
+              "expected_captures_by_seed": {
+                "0": 1476.0,
+                "1": 1388.0,
+                "2": 1366.0,
+                "3": 1499.0,
+                "4": 1430.0
+              },
+              "mean_expected_captures": 1431.8,
+              "mean_recall": 0.43322239031770043,
+              "recall_sample_std": 0.017063014223558427
+            },
+            "G_mlp2": {
+              "expected_captures_by_seed": {
+                "0": 1340.0,
+                "1": 1423.0,
+                "2": 1490.0,
+                "3": 1495.0,
+                "4": 1546.0
+              },
+              "mean_expected_captures": 1458.8,
+              "mean_recall": 0.44139183055975795,
+              "recall_sample_std": 0.024055319255160024
+            },
+            "H_mlp2": {
+              "expected_captures_by_seed": {
+                "0": 1675.4437086092714,
+                "1": 1584.0,
+                "2": 1625.0,
+                "3": 1777.5625990491283,
+                "4": 1715.5
+              },
+              "mean_expected_captures": 1675.50126153168,
+              "mean_recall": 0.5069595345027776,
+              "recall_sample_std": 0.022913340349330277
+            }
+          }
+        }
+      }
+    },
+    "october": {
+      "start_utc": "2026-10-01",
+      "end_utc_exclusive": "2026-11-01",
+      "n_pool": 122749,
+      "n_positive": 3737,
+      "budgets": {
+        "0.01": {
+          "slots": 1227,
+          "methods": {
+            "newest": {
+              "expected_captures_by_seed": {
+                "deterministic": 50.0
+              },
+              "mean_expected_captures": 50.0,
+              "mean_recall": 0.01337971635001338,
+              "recall_sample_std": null
+            },
+            "G_mlp1": {
+              "expected_captures_by_seed": {
+                "0": 274.0,
+                "1": 250.0,
+                "2": 111.56521739130434,
+                "3": 201.0,
+                "4": 240.0
+              },
+              "mean_expected_captures": 215.31304347826088,
+              "mean_recall": 0.057616548963944574,
+              "recall_sample_std": 0.01704287254261672
+            },
+            "G_mlp2": {
+              "expected_captures_by_seed": {
+                "0": 238.0,
+                "1": 263.0,
+                "2": 285.0,
+                "3": 273.0,
+                "4": 281.0
+              },
+              "mean_expected_captures": 268.0,
+              "mean_recall": 0.07171527963607172,
+              "recall_sample_std": 0.005020514594405598
+            },
+            "H_mlp2": {
+              "expected_captures_by_seed": {
+                "0": 246.29787234042553,
+                "1": 183.9,
+                "2": 209.59375,
+                "3": 245.0,
+                "4": 245.92307692307693
+              },
+              "mean_expected_captures": 226.1429398527005,
+              "mean_recall": 0.060514567795745385,
+              "recall_sample_std": 0.007582186796640659
+            }
+          }
+        },
+        "0.05": {
+          "slots": 6137,
+          "methods": {
+            "newest": {
+              "expected_captures_by_seed": {
+                "deterministic": 206.0
+              },
+              "mean_expected_captures": 206.0,
+              "mean_recall": 0.055124431362055124,
+              "recall_sample_std": null
+            },
+            "G_mlp1": {
+              "expected_captures_by_seed": {
+                "0": 1036.0,
+                "1": 948.0,
+                "2": 737.0,
+                "3": 959.0,
+                "4": 979.0
+              },
+              "mean_expected_captures": 931.8,
+              "mean_recall": 0.24934439389884933,
+              "recall_sample_std": 0.030520655111790633
+            },
+            "G_mlp2": {
+              "expected_captures_by_seed": {
+                "0": 898.0,
+                "1": 979.0,
+                "2": 1041.5,
+                "3": 1043.0,
+                "4": 1084.0
+              },
+              "mean_expected_captures": 1009.1,
+              "mean_recall": 0.27002943537597,
+              "recall_sample_std": 0.019415900133813627
+            },
+            "H_mlp2": {
+              "expected_captures_by_seed": {
+                "0": 1176.190735694823,
+                "1": 923.4395604395604,
+                "2": 1026.580357142857,
+                "3": 1186.2312925170068,
+                "4": 1094.0
+              },
+              "mean_expected_captures": 1081.2883891588494,
+              "mean_recall": 0.28934663879016576,
+              "recall_sample_std": 0.02934104221677478
+            }
+          }
+        },
+        "0.10": {
+          "slots": 12275,
+          "methods": {
+            "newest": {
+              "expected_captures_by_seed": {
+                "deterministic": 400.0
+              },
+              "mean_expected_captures": 400.0,
+              "mean_recall": 0.10703773080010703,
+              "recall_sample_std": null
+            },
+            "G_mlp1": {
+              "expected_captures_by_seed": {
+                "0": 1681.0,
+                "1": 1571.0,
+                "2": 1496.0,
+                "3": 1718.0,
+                "4": 1639.0
+              },
+              "mean_expected_captures": 1621.0,
+              "mean_recall": 0.4337704040674338,
+              "recall_sample_std": 0.023730804446143828
+            },
+            "G_mlp2": {
+              "expected_captures_by_seed": {
+                "0": 1506.0,
+                "1": 1551.0,
+                "2": 1670.0,
+                "3": 1663.0,
+                "4": 1714.0
+              },
+              "mean_expected_captures": 1620.8,
+              "mean_recall": 0.4337168852020337,
+              "recall_sample_std": 0.02353415660070133
+            },
+            "H_mlp2": {
+              "expected_captures_by_seed": {
+                "0": 1957.7777777777778,
+                "1": 1690.0,
+                "2": 1838.7632135306553,
+                "3": 2043.0,
+                "4": 1978.5
+              },
+              "mean_expected_captures": 1901.6081982616865,
+              "mean_recall": 0.5088595660320274,
+              "recall_sample_std": 0.03731634650849633
+            }
+          }
+        }
+      }
+    },
+    "shifted": {
+      "start_utc": "2026-09-16",
+      "end_utc_exclusive": "2026-10-16",
+      "n_pool": 111356,
+      "n_positive": 3361,
+      "budgets": {
+        "0.01": {
+          "slots": 1114,
+          "methods": {
+            "newest": {
+              "expected_captures_by_seed": {
+                "deterministic": 37.0
+              },
+              "mean_expected_captures": 37.0,
+              "mean_recall": 0.011008628384409401,
+              "recall_sample_std": null
+            },
+            "G_mlp1": {
+              "expected_captures_by_seed": {
+                "0": 241.0,
+                "1": 201.0,
+                "2": 84.81481481481481,
+                "3": 158.0,
+                "4": 202.0
+              },
+              "mean_expected_captures": 177.36296296296297,
+              "mean_recall": 0.0527708904977575,
+              "recall_sample_std": 0.017699594904164936
+            },
+            "G_mlp2": {
+              "expected_captures_by_seed": {
+                "0": 199.0,
+                "1": 229.0,
+                "2": 236.0,
+                "3": 232.0,
+                "4": 242.0
+              },
+              "mean_expected_captures": 227.6,
+              "mean_recall": 0.06771794108896162,
+              "recall_sample_std": 0.004972410276952886
+            },
+            "H_mlp2": {
+              "expected_captures_by_seed": {
+                "0": 232.0,
+                "1": 173.32,
+                "2": 190.98214285714286,
+                "3": 231.71428571428572,
+                "4": 210.6206896551724
+              },
+              "mean_expected_captures": 207.7274236453202,
+              "mean_recall": 0.06180524357194888,
+              "recall_sample_std": 0.007639604266913177
+            }
+          }
+        },
+        "0.05": {
+          "slots": 5568,
+          "methods": {
+            "newest": {
+              "expected_captures_by_seed": {
+                "deterministic": 170.0
+              },
+              "mean_expected_captures": 170.0,
+              "mean_recall": 0.050580184468908065,
+              "recall_sample_std": null
+            },
+            "G_mlp1": {
+              "expected_captures_by_seed": {
+                "0": 931.0,
+                "1": 851.0,
+                "2": 660.0,
+                "3": 835.0,
+                "4": 861.0
+              },
+              "mean_expected_captures": 827.6,
+              "mean_recall": 0.24623623921451948,
+              "recall_sample_std": 0.029938133048078783
+            },
+            "G_mlp2": {
+              "expected_captures_by_seed": {
+                "0": 796.0,
+                "1": 871.0,
+                "2": 923.0,
+                "3": 928.0,
+                "4": 951.0
+              },
+              "mean_expected_captures": 893.8,
+              "mean_recall": 0.265932758107706,
+              "recall_sample_std": 0.018448570337493295
+            },
+            "H_mlp2": {
+              "expected_captures_by_seed": {
+                "0": 1062.8058823529411,
+                "1": 845.1304347826087,
+                "2": 906.7155025553662,
+                "3": 1081.4653465346535,
+                "4": 1012.0222222222222
+              },
+              "mean_expected_captures": 981.6278776895583,
+              "mean_recall": 0.2920642301962387,
+              "recall_sample_std": 0.030387690218951113
+            }
+          }
+        },
+        "0.10": {
+          "slots": 11136,
+          "methods": {
+            "newest": {
+              "expected_captures_by_seed": {
+                "deterministic": 338.0
+              },
+              "mean_expected_captures": 338.0,
+              "mean_recall": 0.10056530794406426,
+              "recall_sample_std": null
+            },
+            "G_mlp1": {
+              "expected_captures_by_seed": {
+                "0": 1472.0,
+                "1": 1381.0,
+                "2": 1337.0,
+                "3": 1508.0,
+                "4": 1440.0
+              },
+              "mean_expected_captures": 1427.6,
+              "mean_recall": 0.42475453734007734,
+              "recall_sample_std": 0.020489247078889463
+            },
+            "G_mlp2": {
+              "expected_captures_by_seed": {
+                "0": 1332.0,
+                "1": 1389.0,
+                "2": 1479.0,
+                "3": 1478.0,
+                "4": 1521.0
+              },
+              "mean_expected_captures": 1439.8,
+              "mean_recall": 0.4283844094019637,
+              "recall_sample_std": 0.022945948520092827
+            },
+            "H_mlp2": {
+              "expected_captures_by_seed": {
+                "0": 1754.4246737841045,
+                "1": 1592.9473684210527,
+                "2": 1648.7264957264956,
+                "3": 1844.0,
+                "4": 1747.8635014836796
+              },
+              "mean_expected_captures": 1717.5924078830665,
+              "mean_recall": 0.5110361225477734,
+              "recall_sample_std": 0.02920149814370577
+            }
+          }
+        }
+      }
+    }
+  }
+}
